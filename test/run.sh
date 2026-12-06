@@ -5,20 +5,46 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 stub="$(mktemp -d)"
 trap 'rm -rf "$stub"' EXIT
 
-# Fake pgrep: succeeds when its last argument appears in $FAKE_RUNNING.
+# Fake pgrep: $FAKE_RUNNING holds one fake command line per line; the last argument is the regex.
+# It prints a fake PID per match: 100 plus the line number.
 cat >"$stub/pgrep" <<'EOF'
 #!/bin/bash
 for a; do last="$a"; done
-case "$FAKE_RUNNING" in *"$last"*) exit 0 ;; esac
-exit 1
+[ -n "$FAKE_RUNNING" ] || exit 1
+m="$(printf '%s\n' "$FAKE_RUNNING" | grep -nE -- "$last")" || exit 1
+printf '%s\n' "$m" | awk -F: '{ print 100 + $1 }'
 EOF
-# Fake pmset: hot when $FAKE_HOT is set.
+# Fake pmset: hot when $FAKE_HOT is set. $FAKE_NOTOOLS makes pmset and sysctl act missing.
 cat >"$stub/pmset" <<'EOF'
 #!/bin/bash
+[ -n "$FAKE_NOTOOLS" ] && exit 127
 if [ -n "$FAKE_HOT" ]; then echo "CPU_Speed_Limit = 70"; else echo "Note: No thermal warning level has been recorded"; fi
 EOF
+# Fake sysctl (macOS load and memory pressure) and getconf (8 cores).
+cat >"$stub/sysctl" <<'EOF'
+#!/bin/bash
+[ -n "$FAKE_NOTOOLS" ] && exit 127
+case "$2" in
+  vm.loadavg) echo "{ ${FAKE_LOAD:-0.50} 0.40 0.30 }" ;;
+  kern.memorystatus_vm_pressure_level) echo "${FAKE_MEM:-1}" ;;
+  *) exit 1 ;;
+esac
+EOF
+printf '#!/bin/bash\necho 8\n' >"$stub/getconf"
 chmod +x "$stub"/*
-export PATH="$stub:$PATH" HOME="$stub" # HOME: ignore any user patterns override
+# DFMP_PROCFS: no fake /proc, so the macOS paths run; the Linux checks below point it at fake files.
+export PATH="$stub:$PATH" HOME="$stub" DFMP_PROCFS="$stub/no-proc" # HOME: ignore any user patterns override
+export CLAUDE_PLUGIN_DATA="$stub/data" TMPDIR="$stub" # leftovers state stays in the stub
+unset $(env | sed -n 's/^\(CLAUDE_PLUGIN_OPTION_[A-Za-z0-9_]*\)=.*/\1/p') # settings: defaults unless a check sets one
+
+emu="qemu-system-aarch64 -avd Pixel_8"
+gradle="java -cp gradle-launcher.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.5"
+sim="/Library/Developer/CoreSimulator/launchd_sim /Users/x/Library/Developer/CoreSimulator"
+xcb="/usr/bin/xcodebuild -scheme App build"
+metro="node /app/node_modules/.bin/expo start"
+rustc="/Users/x/.cargo/bin/rustc --crate-name app"
+pw="node /app/node_modules/.bin/playwright test"
+dock="docker compose up"
 
 fail=0
 check() { # name, expected (ask|silent), command, FAKE_RUNNING, FAKE_HOT
@@ -30,20 +56,134 @@ check() { # name, expected (ask|silent), command, FAKE_RUNNING, FAKE_HOT
   if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected $2, got $got: $out"; fail=1; fi
 }
 
-check "light command, emulator running"   silent "ls -la"                        "qemu-system" ""
-check "ios build, idle"                   silent "npx expo run:ios"              ""            ""
-check "ios build, emulator running"       ask    "npx expo run:ios"              "qemu-system" ""
-check "ios build, gradle daemon"          ask    "yarn ios"                      "GradleDaemon" ""
-check "ios build, own simulator booted"   silent "npx expo run:ios"              "launchd_sim" ""
-check "ios build, xcodebuild running"     ask    "xcodebuild -scheme App build"  "xcodebuild"  ""
-check "android build, simulator booted"   ask    "./gradlew assembleDebug"       "launchd_sim" ""
-check "gradle stop is not a build"        silent "./gradlew --stop"              "launchd_sim" ""
-check "android build, hot"                ask    "npm run android"               ""            1
-check "yarn iosx is not ios"              silent "yarn iosx"                     "qemu-system" ""
+check "light command, emulator running"   silent "ls -la"                        "$emu"    ""
+check "ios build, idle"                   silent "npx expo run:ios"              ""        ""
+check "ios build, emulator running"       ask    "npx expo run:ios"              "$emu"    ""
+check "ios build, gradle daemon"          ask    "yarn ios"                      "$gradle" ""
+check "ios build, own simulator booted"   silent "npx expo run:ios"              "$sim"    ""
+check "ios build, xcodebuild running"     ask    "xcodebuild -scheme App build"  "$xcb"    ""
+check "ios build, only Metro running"     silent "npx expo run:ios"              "$metro"  ""
+check "android build, simulator booted"   ask    "./gradlew assembleDebug"       "$sim"    ""
+check "android build, own gradle daemon"  silent "./gradlew assembleDebug"       "$gradle" ""
+check "gradle stop is not a build"        silent "./gradlew --stop"              "$sim"    ""
+check "android build, hot"                ask    "npm run android"               ""        1
+check "yarn iosx is not ios"              silent "yarn iosx"                     "$emu"    ""
+check "ios build, docker build running"   ask    "npx expo run:ios"              "$dock"   ""
+check "docker compose -f up, simulator"   ask    "docker compose -f dev.yml up"  "$sim"    ""
+check "docker ps is not heavy"            silent "docker ps"                     "$sim"    ""
+check "cargo build, own rustc running"    silent "cargo build --release"         "$rustc"  ""
+check "cargo build, playwright running"   ask    "cargo build --release"         "$pw"     ""
+check "playwright, playwright running"    ask    "npx playwright test"           "$pw"     ""
 
-left="$(echo '{}' | FAKE_RUNNING="launchd_sim GradleDaemon" "$root/hooks/leftovers.sh")"
-case "$left" in *"iOS Simulator, Gradle daemon"*) echo "ok   leftovers lists running things" ;; *) echo "FAIL leftovers: $left"; fail=1 ;; esac
+# Strain signals: each alone asks and names itself; quiet and missing tools stay silent.
+strain() { # name, expected reason text ("" = silent), env assignments...
+  local name="$1" want="$2" out err
+  shift 2
+  out="$(printf '{"tool_input":{"command":"npm run android"}}' | env "$@" "$root/hooks/heavy-check.sh" 2>"$stub/err")"
+  err="$(cat "$stub/err")"
+  if [ -n "$err" ]; then echo "FAIL $name: stderr: $err"; fail=1
+  elif [ -z "$want" ] && [ -z "$out" ]; then echo "ok   $name"
+  elif [ -n "$want" ] && case "$out" in *"$want"*) true ;; *) false ;; esac; then echo "ok   $name"
+  else echo "FAIL $name: expected '${want:-silent}', got: $out"; fail=1; fi
+}
+lin="$stub/linux" && mkdir -p "$lin/quiet" "$lin/load" "$lin/mem"
+printf '0.50 0.40 0.30 1/200 1234\n' | tee "$lin/quiet/loadavg" "$lin/mem/loadavg" >/dev/null
+printf '9.20 7.00 5.00 9/200 1234\n' >"$lin/load/loadavg"
+printf 'MemTotal:       16000000 kB\nMemFree:  1000000 kB\nMemAvailable:    8000000 kB\n' | tee "$lin/quiet/meminfo" "$lin/load/meminfo" >/dev/null
+printf 'MemTotal:       16000000 kB\nMemFree:  100000 kB\nMemAvailable:     800000 kB\n' >"$lin/mem/meminfo"
+
+strain "macOS quiet"                  ""                                   FAKE_LOAD=3.5
+strain "macOS throttling"             "thermal or performance throttling"  FAKE_HOT=1
+strain "macOS high load"              "high CPU load: 9.10 on 8 cores"     FAKE_LOAD=9.10
+strain "macOS memory pressure"        "memory pressure"                    FAKE_MEM=2
+strain "no pmset or sysctl"           ""                                   FAKE_NOTOOLS=1
+strain "Linux quiet"                  ""                                   FAKE_NOTOOLS=1 DFMP_PROCFS="$lin/quiet"
+strain "Linux high load"              "high CPU load: 9.20 on 8 cores"     FAKE_NOTOOLS=1 DFMP_PROCFS="$lin/load"
+strain "Linux low memory"             "memory pressure: 5% available"      FAKE_NOTOOLS=1 DFMP_PROCFS="$lin/mem"
+
+left="$(echo '{}' | FAKE_RUNNING="$sim
+$gradle
+$metro" "$root/hooks/leftovers.sh")"
+case "$left" in *"iOS Simulator, Gradle daemon, Metro/Expo dev server"*) echo "ok   leftovers lists running things" ;; *) echo "FAIL leftovers: $left"; fail=1 ;; esac
 left="$(echo '{}' | FAKE_RUNNING="" "$root/hooks/leftovers.sh")"
 [ -z "$left" ] && echo "ok   leftovers silent when idle" || { echo "FAIL leftovers not silent: $left"; fail=1; }
+
+# Leftovers per session: report a list once, again only when it changes. Sessions don't share state.
+stop() { # name, expected text ("" = silent), session id, FAKE_RUNNING
+  local out err
+  out="$(printf '{"session_id":"%s","stop_hook_active":false}' "$3" | FAKE_RUNNING="$4" "$root/hooks/leftovers.sh" 2>"$stub/err")"
+  err="$(cat "$stub/err")"
+  if [ -n "$err" ]; then echo "FAIL $1: stderr: $err"; fail=1
+  elif [ -z "$2" ] && [ -z "$out" ]; then echo "ok   $1"
+  elif [ -n "$2" ] && case "$out" in *"still running: $2."*) true ;; *) false ;; esac; then echo "ok   $1"
+  else echo "FAIL $1: expected '${2:-silent}', got: $out"; fail=1; fi
+}
+stop "leftovers: first report"         "Metro/Expo dev server"                 s1 "$metro"
+stop "leftovers: same list silent"     ""                                      s1 "$metro"
+stop "leftovers: other session"        "Metro/Expo dev server"                 s2 "$metro"
+stop "leftovers: list grows"           "iOS Simulator, Metro/Expo dev server"  s1 "$sim
+$metro"
+stop "leftovers: list shrinks"         "Metro/Expo dev server"                 s1 "$metro"
+stop "leftovers: empty silent"         ""                                      s1 ""
+stop "leftovers: back after empty"     "Metro/Expo dev server"                 s1 "$metro"
+CLAUDE_PLUGIN_DATA=/dev/null/x stop "leftovers: state unwritable" "Metro/Expo dev server" s3 "$metro"
+
+# A user override replaces the defaults, and its labels are escaped in the JSON.
+mkdir -p "$stub/.claude/dont-fry-my-pc"
+printf 'cmd mine heavy-thing\nproc other My "big" job = bigjob\n' >"$stub/.claude/dont-fry-my-pc/patterns.conf"
+out="$(printf '{"tool_input":{"command":"heavy-thing"}}' | FAKE_RUNNING="bigjob" "$root/hooks/heavy-check.sh")"
+case "$out" in *'My \"big\" job'*) echo "ok   user override, label escaped" ;; *) echo "FAIL user override: $out"; fail=1 ;; esac
+
+# Settings: switches, rule sets, and thresholds (a bad value keeps the default, silently).
+rm -rf "$stub/.claude" # back to the default patterns
+strain "threshold: load per core 0.25"  "high CPU load: 3.5 on 8 cores"      FAKE_LOAD=3.5 CLAUDE_PLUGIN_OPTION_STRAIN_LOAD_PER_CORE=0.25
+strain "threshold: bad load per core"   ""                                   FAKE_LOAD=3.5 CLAUDE_PLUGIN_OPTION_STRAIN_LOAD_PER_CORE='1;rm x'
+strain "threshold: bad load, default"   "high CPU load: 9.10 on 8 cores"     FAKE_LOAD=9.10 CLAUDE_PLUGIN_OPTION_STRAIN_LOAD_PER_CORE=abc
+strain "threshold: mem level 4"         ""                                   FAKE_MEM=2 CLAUDE_PLUGIN_OPTION_STRAIN_MEM_LEVEL=4
+strain "threshold: bad mem level"       "memory pressure"                    FAKE_MEM=2 CLAUDE_PLUGIN_OPTION_STRAIN_MEM_LEVEL=2.5
+strain "threshold: Linux mem 3%"        ""                                   FAKE_NOTOOLS=1 DFMP_PROCFS="$lin/mem" CLAUDE_PLUGIN_OPTION_STRAIN_MEM_AVAIL_PCT=3
+strain "threshold: bad Linux mem"       "memory pressure: 5% available"      FAKE_NOTOOLS=1 DFMP_PROCFS="$lin/mem" CLAUDE_PLUGIN_OPTION_STRAIN_MEM_AVAIL_PCT=-1
+strain "ask_prompt off"                 ""                                   FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_ASK_PROMPT=false
+strain "ask_prompt junk stays on"       "thermal or performance throttling"  FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_ASK_PROMPT=maybe
+stop "leftover_report on (default)"     "Metro/Expo dev server"                 s4 "$metro"
+CLAUDE_PLUGIN_OPTION_LEFTOVER_REPORT=false stop "leftover_report off" "" s5 "$metro"
+
+rules() { # name, settings (env assignments, may be empty), wanted sets, unwanted sets
+  local out err s ok=1
+  out="$(env $2 "$root/hooks/rules.sh" 2>"$stub/err")"
+  err="$(cat "$stub/err")"
+  [ -n "$err" ] && ok=0
+  for s in $3; do grep -q "^## $s" "$root/rules.md" || continue; case "$out" in *"$(awk -v s="## $s" '$0 == s { getline; print; exit }' "$root/rules.md")"*) ;; *) ok=0 ;; esac; done
+  for s in $4; do case "$out" in *"$(awk -v s="## $s" '$0 == s { getline; print; exit }' "$root/rules.md")"*) ok=0 ;; esac; done
+  case "$out" in *"## "*) ok=0 ;; esac
+  if [ $ok = 1 ]; then echo "ok   $1"; else echo "FAIL $1: stderr: $err; out: $out"; fail=1; fi
+}
+rules "rules: default core+mobile"   ""                                        "core mobile" "strict"
+rules "rules: core,strict"           "CLAUDE_PLUGIN_OPTION_RULE_SETS=core,strict" "core strict" "mobile"
+rules "rules: messy list"            "CLAUDE_PLUGIN_OPTION_RULE_SETS=Mobile;_bogus\\" "mobile" "core strict"
+out="$(CLAUDE_PLUGIN_OPTION_RULE_BLOCK=false "$root/hooks/rules.sh" 2>&1)"
+[ -z "$out" ] && echo "ok   rules: rule_block off" || { echo "FAIL rules: rule_block off: $out"; fail=1; }
+
+# Cool down status script: strain line, numbered list with group and PIDs, builds marked.
+cool() { # name, expected text, env assignments (FAKE_RUNNING, ...)
+  local name="$1" want="$2" out err
+  shift 2
+  out="$(env "$@" "$root/skills/cooldown/status.sh" 2>"$stub/err")"
+  err="$(cat "$stub/err")"
+  if [ -n "$err" ]; then echo "FAIL $name: stderr: $err"; fail=1
+  elif case "$out" in *"$want"*) true ;; *) false ;; esac; then echo "ok   $name"
+  else echo "FAIL $name: expected '$want', got: $out"; fail=1; fi
+}
+cool "cooldown: idle"            "Strain: none, the machine is fine
+Running: nothing heavy"                                     FAKE_RUNNING=
+cool "cooldown: strain shown"    "Strain: thermal or performance throttling"  FAKE_RUNNING= FAKE_HOT=1
+cool "cooldown: list with PIDs"  "Running:
+1. iOS Simulator (group ios): PIDs 101 103
+2. Gradle daemon (group android): PIDs 102
+3. Metro/Expo dev server (group -): PIDs 104"            FAKE_RUNNING="$sim
+$gradle
+$sim
+$metro"
+cool "cooldown: build marked"    "1. xcodebuild (group ios, build in progress): PIDs 101"  FAKE_RUNNING="$xcb"
 
 exit $fail

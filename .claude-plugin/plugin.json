@@ -1,5 +1,49 @@
 {
   "name": "dont-fry-my-pc",
   "version": "0.1.0",
-  "description": "Keeps Claude from overloading a hot or low-power Mac: one simulator, emulator or native build at a time, a heat check before builds, and a report of leftover heavy processes."
+  "description": "Keeps Claude from overloading a hot or low-power Mac: one simulator, emulator or native build at a time, a heat check before builds, and a report of leftover heavy processes.",
+  "userConfig": {
+    "rule_block": {
+      "type": "boolean",
+      "title": "Rule block",
+      "description": "Give Claude the rule block at session start.",
+      "default": true
+    },
+    "rule_sets": {
+      "type": "string",
+      "title": "Rule sets",
+      "description": "Comma-separated rule sets in the rule block: core, mobile, strict.",
+      "default": "core,mobile"
+    },
+    "ask_prompt": {
+      "type": "boolean",
+      "title": "Ask before heavy commands",
+      "description": "Ask before a heavy command while another heavy group runs or the machine is under strain.",
+      "default": true
+    },
+    "leftover_report": {
+      "type": "boolean",
+      "title": "Leftover report",
+      "description": "Report heavy processes still running at the end of a turn.",
+      "default": true
+    },
+    "strain_load_per_core": {
+      "type": "number",
+      "title": "Load per core",
+      "description": "Strain when the 1-minute load average is at or above this many per core.",
+      "default": 1.0
+    },
+    "strain_mem_level": {
+      "type": "number",
+      "title": "macOS memory pressure level",
+      "description": "macOS: strain at or above this memory pressure level (1 normal, 2 warn, 4 critical).",
+      "default": 2
+    },
+    "strain_mem_avail_pct": {
+      "type": "number",
+      "title": "Linux available memory %",
+      "description": "Linux: strain when available memory is below this percent of total.",
+      "default": 10
+    }
+  }
 }
