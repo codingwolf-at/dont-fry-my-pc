@@ -4,12 +4,12 @@
     "name": "Atul Tameshwari",
     "url": "https://github.com/codingwolf-at"
   },
-  "description": "Marketplace for dont-fry-my-pc, a Claude Code plugin that keeps heavy dev work from overloading a hot or low-power machine.",
+  "description": "Marketplace for dont-fry-my-pc, a Claude Code plugin that keeps Claude's heavy dev work (tests, checks, builds, several sessions at once) from overloading a weak or hot machine.",
   "plugins": [
     {
       "name": "dont-fry-my-pc",
       "source": "./",
-      "description": "Keeps Claude Code from overloading a hot or low-power machine on macOS and Linux: rules for one heavy job at a time, an ask before a heavy command while another runs or the machine is under strain, a report of heavy processes left running, and a cool-down skill.",
+      "description": "Keeps Claude Code from overloading a weak or hot machine during any dev work on macOS and Linux: rules for scoped tests and checks, heavy commands at low priority with worker caps, an ask when the machine is under strain or another heavy job is busy, a report of what is left running, and a cool-down skill.",
       "category": "productivity",
       "tags": [
         "performance",

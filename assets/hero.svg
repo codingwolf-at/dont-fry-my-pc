@@ -1,25 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="430" viewBox="0 0 860 430" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="450" viewBox="0 0 860 450" role="img" aria-labelledby="t d">
   <title id="t">dont-fry-my-pc in a Claude Code session</title>
-  <desc id="d">Before npx expo run:ios, the plugin asks because an Android emulator and a Gradle daemon are already running. At the end of the turn it reports that the iOS Simulator and a Metro dev server are still running.</desc>
-  <rect width="860" height="430" rx="10" fill="#1e1f24"/>
+  <desc id="d">Before pnpm --filter cart test, the plugin asks because a build is already busy on the machine. The user picks no and asks Claude to wait for the build. At the end of the turn the plugin reports that a Vite dev server is still running.</desc>
+  <rect width="860" height="450" rx="10" fill="#1e1f24"/>
   <rect width="860" height="36" rx="10" fill="#2a2c33"/>
   <rect y="26" width="860" height="10" fill="#2a2c33"/>
   <circle cx="22" cy="18" r="6" fill="#ff5f57"/>
   <circle cx="42" cy="18" r="6" fill="#febc2e"/>
   <circle cx="62" cy="18" r="6" fill="#28c840"/>
-  <text x="430" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#8b8f99">claude — my-expo-app</text>
+  <text x="430" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#8b8f99">claude — my-web-app</text>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#d7dae0">
-    <text x="24" y="70"><tspan fill="#8b8f99">&gt;</tspan> build the iOS app and open it in the simulator</text>
-    <text x="24" y="106"><tspan fill="#d7dae0">●</tspan> Bash(<tspan fill="#61afef">npx expo run:ios</tspan>)</text>
-    <text x="44" y="132" fill="#e5c07b">dont-fry-my-pc: already running: Android emulator, Gradle daemon.</text>
-    <text x="44" y="152" fill="#e5c07b">Shut it down first, or allow this to run both.</text>
-    <text x="44" y="182">Do you want to proceed?</text>
-    <text x="44" y="204"><tspan fill="#61afef">❯ 1. Yes</tspan></text>
-    <text x="62" y="224" fill="#8b8f99">2. No, and tell Claude what to do differently</text>
-    <text x="44" y="262" fill="#8b8f99">… you pick 2: "stop the emulator first" …</text>
-    <text x="24" y="298"><tspan fill="#d7dae0">●</tspan> Stopped the emulator and Gradle, built and launched the app on iPhone 16.</text>
-    <text x="44" y="342" fill="#98c379">dont-fry-my-pc: still running: iOS Simulator, Metro/Expo dev server.</text>
-    <text x="44" y="362" fill="#98c379">Shut down what you no longer need.</text>
-    <text x="24" y="402"><tspan fill="#8b8f99">&gt;</tspan> <tspan fill="#d7dae0">▍</tspan></text>
+    <text x="24" y="70"><tspan fill="#8b8f99">&gt;</tspan> run the tests for the cart package</text>
+    <text x="24" y="106"><tspan fill="#d7dae0">●</tspan> Bash(<tspan fill="#61afef">pnpm --filter cart test</tspan>)</text>
+    <text x="44" y="132" fill="#e5c07b">dont-fry-my-pc: already running: Build. Wait for it to finish, or allow</text>
+    <text x="44" y="152" fill="#e5c07b">this to run both. If you allow it, it runs in background mode: much</text>
+    <text x="44" y="172" fill="#e5c07b">slower, but easier on the machine.</text>
+    <text x="44" y="202">Do you want to proceed?</text>
+    <text x="44" y="224"><tspan fill="#61afef">❯ 1. Yes</tspan></text>
+    <text x="62" y="244" fill="#8b8f99">2. No, and tell Claude what to do differently</text>
+    <text x="44" y="282" fill="#8b8f99">… you pick 2: "wait for the build" …</text>
+    <text x="24" y="318"><tspan fill="#d7dae0">●</tspan> The build finished. Ran the cart tests: 42 passed.</text>
+    <text x="44" y="362" fill="#98c379">dont-fry-my-pc: still running: Vite dev server.</text>
+    <text x="44" y="382" fill="#98c379">Shut down what you no longer need.</text>
+    <text x="24" y="422"><tspan fill="#8b8f99">&gt;</tspan> <tspan fill="#d7dae0">▍</tspan></text>
   </g>
 </svg>

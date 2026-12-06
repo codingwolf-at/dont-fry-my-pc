@@ -43,7 +43,47 @@ One step per session, one commit per step, in this order.
 | 5 | One heavy job at a time across Claude sessions: the second one asks. Also look at asking before a subagent starts while the machine is under strain. | many Claudes at once | done (setting `ask_when_busy`) |
 | 6 | Rules rewrite. Core: tests for changed files only; checks scoped to changed packages; no watch mode; big merges in batches, lockfile regenerated once at the end, no full typecheck between batches; targeted search over wide scans. Mobile becomes an optional set, off by default. | all four, at the source | done (`rule_sets` default `core`) |
 | 7 | Find hogs by CPU use, not by name, in the leftover report and the cooldown skill. | watchers, indexers, unknown tools | done (cooldown only; leftover report unchanged, see below) |
-| 8 | README leads with any dev work on a weak machine; changelog; version 0.3.0; fresh-install test as done for 0.2.0. | release | not started |
+| 8 | README leads with any dev work on a weak machine; changelog; version 0.3.0; fresh-install test as done for 0.2.0. | release | documentation done (README, CHANGELOG, manifests 0.3.0, hero image); fresh-install test not started, see checklist below |
+
+## Fresh-install test (second half of step 8)
+
+Run after the owner has committed and pushed the 0.3.0 documents, since the install pulls from GitHub. Nothing below
+has been seen working from a real install; step 2 checked low priority only with `--plugin-dir` and `claude -p`,
+and in `-p` an ask is a denial, so every ask needs an interactive session. Keep load low: one busy process at a
+time, under a minute, and stop every fake process at the end.
+
+- [ ] Upgrade from the installed 0.2.0 (`claude plugin marketplace update`, then update or reinstall): version
+      0.3.0 shown, existing settings kept, the three new settings listed as not set, `ask_prompt` still honoured
+      while `mode` is unset.
+- [ ] Fresh install with the one-step command: 10 settings, titles and descriptions read correctly in
+      `/plugin configure` and `/config`.
+- [ ] Rule block: default is `core` only, ends with the worker cap line with the right N (4 on 8 cores);
+      `rule_sets` `core,mobile` adds the mobile rules; `core_budget` `all` drops the cap line.
+- [ ] Session env file (`~/.claude/session-env/<session>/`) holds the cap export line and the clamp line, once
+      each, after resume, `/clear` and compact.
+- [ ] Low priority on a real heavy command (for example `npm test` or `pytest` in a tiny project): priority 20
+      (`taskpolicy -c utility`) inside the command, a light command stays at 31; exit code and `cd` kept.
+- [ ] No false "low priority is not being applied" notice after `--resume` and after `/clear` (a new session id
+      while the env file may still carry the old state path).
+- [ ] Worker cap variables in Claude's Bash: `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`,
+      `PYTEST_XDIST_AUTO_NUM_WORKERS`, `TURBO_CONCURRENCY` equal N; a value set by the user wins; `quarter` and
+      `all` change or drop them; mode `rules` sets none.
+- [ ] Claude follows the rule line: a jest or vitest run gets `--maxWorkers=N`.
+- [ ] Busy-job ask: a fake busy job (one process named like a `job` line, about one core, under a minute) makes a
+      heavy command ask with "already running: ..."; an idle one (watch mode) does not; `ask_when_busy` `false`
+      stops the ask.
+- [ ] Strain ask followed by background mode: with `strain_load_per_core` `0.1`, a heavy command asks; after
+      Allow it runs in background mode (priority 4); the next heavy command without strain is back at 20.
+- [ ] Subagent ask: with `strain_load_per_core` `0.1`, starting a subagent asks; without strain it does not;
+      mode `rules` never asks.
+- [ ] Mode `ask`: the 0.2.0 ask with a fake emulator running; heavy commands not at low priority.
+- [ ] Mode `rules`: no asks, no env file lines; the leftover report still works.
+- [ ] Leftover report with the new labels (a fake Vite dev server, then a fake test runner).
+- [ ] Cool down: the status lists a harmless busy process under "Busy now" with a number; Claude asks before
+      stopping it, stops only that one with `kill -INT`, and the re-run no longer shows it; "-" lines are never
+      offered.
+- [ ] The README's example messages match what the hooks print.
+- [ ] Not possible here: Linux on real hardware, the broken-route notice from a real Claude Code break.
 
 ## Spike findings (step 1, measured 2026-12-06)
 

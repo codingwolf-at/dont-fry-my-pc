@@ -48,4 +48,4 @@ body:
     id: settings
     attributes:
       label: Settings and patterns
-      description: Any settings you changed from the defaults, and whether you use your own `~/.claude/dont-fry-my-pc/patterns.conf`.
+      description: The `mode` setting (`slow` if you never set it), any other settings you changed from the defaults, and whether you use your own `~/.claude/dont-fry-my-pc/patterns.conf`.

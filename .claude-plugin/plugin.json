@@ -1,7 +1,7 @@
 {
   "name": "dont-fry-my-pc",
-  "version": "0.2.0",
-  "description": "Keeps Claude Code from overloading a hot or low-power machine on macOS and Linux: rules for one heavy job at a time, an ask before a heavy command while another runs or the machine is under strain, a report of heavy processes left running, and a cool-down skill.",
+  "version": "0.3.0",
+  "description": "Keeps Claude Code from overloading a weak or hot machine during any dev work on macOS and Linux: rules for scoped tests and checks, heavy commands at low priority with worker caps, an ask when the machine is under strain or another heavy job is busy, a report of what is left running, and a cool-down skill.",
   "author": {
     "name": "Atul Tameshwari",
     "url": "https://github.com/codingwolf-at"
@@ -13,13 +13,15 @@
     "performance",
     "thermal",
     "overheating",
+    "cpu",
     "memory",
     "laptop",
+    "low-priority",
     "hooks",
-    "simulator",
-    "emulator",
-    "docker",
-    "builds"
+    "tests",
+    "builds",
+    "monorepo",
+    "subagents"
   ],
   "network": {
     "hosts": []
@@ -34,19 +36,19 @@
     "rule_sets": {
       "type": "string",
       "title": "Rule sets",
-      "description": "Comma-separated rule sets in the rule block: core, mobile, strict.",
+      "description": "Comma-separated rule sets in the rule block: core (any project), mobile (simulators, emulators, Gradle, Metro), strict.",
       "default": "core"
     },
     "mode": {
       "type": "string",
       "title": "Heavy command mode",
-      "description": "slow: heavy commands run at low priority, ask only under strain or while another heavy job is busy. ask: ask before a heavy command while another heavy group runs or under strain (0.2.0). rules: rule block only.",
+      "description": "slow: heavy commands run at low priority, ask only under strain or while another heavy job is busy. ask: no low priority, ask before a heavy command while another heavy group runs or under strain (0.2.0). rules: rule block and leftover report only.",
       "default": "slow"
     },
     "ask_when_busy": {
       "type": "boolean",
       "title": "Ask when another heavy job runs",
-      "description": "Ask before a heavy command while another heavy job is busy. Off lets heavy jobs stack.",
+      "description": "Ask before a heavy command while another heavy job is busy (mode ask: while another heavy group runs). Off lets heavy jobs stack; the strain ask stays.",
       "default": true
     },
     "core_budget": {
