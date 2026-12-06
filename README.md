@@ -48,10 +48,11 @@ It works on macOS and Linux. Windows is not supported.
 
 Three hooks and one skill:
 
-- **Rules at session start** (SessionStart hook). Claude gets a short rule block every session: one heavy thing
-  at a time, shut down what it started, incremental builds, say so before a long build. The text is in
-  [rules.md](rules.md), in three sets: `core` (any project), `mobile` (simulators, emulators, Gradle, Metro) and
-  `strict` (no parallel subagents or wide scans, lint once at the end). `core` and `mobile` are on by default.
+- **Rules at session start** (SessionStart hook). Claude gets a short rule block every session: tests and checks
+  scoped to what changed, one heavy command at a time, no watchers or dev servers it was not asked for, big merges
+  in batches, narrow searches, and how to live with the hooks below. The text is in [rules.md](rules.md), in three
+  sets: `core` (any project, on by default), `mobile` (simulators, emulators, Gradle, Metro) and `strict` (no
+  subagents for work one session can do, checks once at the end, full test suite only when asked).
 - **Ask before a heavy command** (PreToolUse hook on Bash). When Claude is about to run a heavy command, such as
   an iOS or Android build, `docker build`, `cargo build` or a Playwright run, you get a permission prompt if
   something heavy of another group is already running, or if the machine is under strain. For example, before
@@ -168,7 +169,7 @@ claude --plugin-dir /path/to/dont-fry-my-pc
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `rule_block` | `true` | Give Claude the rule block at session start. |
-| `rule_sets` | `core,mobile` | Rule sets in the block: `core`, `mobile`, `strict`. Unknown names are ignored. |
+| `rule_sets` | `core` | Rule sets in the block: `core`, `mobile`, `strict`, for example `core,mobile`. Unknown names are ignored. |
 | `mode` | `slow` | `slow`: heavy commands run at low priority, ask only under strain or while another heavy job is busy (see [Slow mode](#what-it-does)). `ask`: ask before a heavy command while another heavy group runs or the machine is under strain, as in 0.2.0. `rules`: rule block only. |
 | `ask_when_busy` | `true` | Ask before a heavy command while another heavy job is busy (see [Slow mode](#what-it-does)); in mode `ask`, the ask for another heavy group running. `false` lets heavy jobs stack. |
 | `core_budget` | `half` | Share of CPU cores heavy tools may use: `half`, `quarter` or `all` (no caps). See [Worker caps](#what-it-does). |

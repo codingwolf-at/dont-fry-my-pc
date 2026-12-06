@@ -325,7 +325,11 @@ rules() { # name, settings (env assignments, may be empty), wanted sets, unwante
   case "$out" in *"## "*) ok=0 ;; esac
   if [ $ok = 1 ]; then echo "ok   $1"; else echo "FAIL $1: stderr: $err; out: $out"; fail=1; fi
 }
-rules "rules: default core+mobile"   ""                                        "core mobile" "strict"
+rules "rules: default core only"     ""                                        "core" "mobile strict"
+rules "rules: all three sets"        "CLAUDE_PLUGIN_OPTION_RULE_SETS=core,mobile,strict" "core mobile strict" ""
+d="$(sed -n 's/.*RULE_SETS:-\([a-z,]*\)}.*/\1/p' "$root/hooks/rules.sh")"
+grep -A4 '"rule_sets"' "$root/.claude-plugin/plugin.json" | grep -q "\"default\": \"$d\"" && [ "$d" = core ] &&
+  echo "ok   rules: default core in hook and plugin.json" || { echo "FAIL rules: default '$d' differs from plugin.json"; fail=1; }
 rules "rules: core,strict"           "CLAUDE_PLUGIN_OPTION_RULE_SETS=core,strict" "core strict" "mobile"
 rules "rules: messy list"            "CLAUDE_PLUGIN_OPTION_RULE_SETS=Mobile;_bogus\\" "mobile" "core strict"
 out="$(CLAUDE_PLUGIN_OPTION_RULE_BLOCK=false "$root/hooks/rules.sh" 2>&1)"

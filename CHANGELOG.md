@@ -14,6 +14,12 @@
   group, from any Claude session, subagent or terminal) is busy at 25% CPU or more with its children; an idle
   watch-mode runner does not count. New setting `ask_when_busy` (default on) turns it off. A subagent start asks
   while the machine is under strain, in modes `slow` and `ask`.
+- Rule block rewritten for general dev work. `core` now covers tests and checks scoped to what changed, one heavy
+  command at a time, no watch modes or dev servers unless asked, big merges in batches, narrow searches, and how to
+  handle the hooks' low priority and `dont-fry-my-pc:` refusals. `strict` is stronger (no subagents for work one
+  session can do, checks once at the end).
+- **Mobile rules are now opt-in:** the `rule_sets` default is `core`, no longer `core,mobile`. Set `rule_sets` to
+  `core,mobile` to keep them.
 - `ask_prompt` is replaced by `mode`: `ask_prompt=false` still counts as `mode` `rules` while `mode` is not set.
 - Command matching moved into one awk script shared by the ask hook and the low-priority code.
 - Wider default `patterns.conf` for general dev work: new groups `install`, `test`, `check` (typecheck and lint)

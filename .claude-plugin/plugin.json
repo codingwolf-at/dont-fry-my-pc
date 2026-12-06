@@ -35,7 +35,7 @@
       "type": "string",
       "title": "Rule sets",
       "description": "Comma-separated rule sets in the rule block: core, mobile, strict.",
-      "default": "core,mobile"
+      "default": "core"
     },
     "mode": {
       "type": "string",
