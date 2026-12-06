@@ -87,8 +87,8 @@ Inside a Claude Code terminal session:
 
 It shows the plugin's details, where you pick a scope (user, project or local).
 
-Claude Code asks for the settings below when the plugin is enabled; the defaults are fine to start with. Restart
-Claude Code after installing.
+A shell install leaves the [settings](#settings) unset, so the defaults apply; they are fine to start with.
+Restart Claude Code after installing.
 
 Desktop app (Code tab): a user-scope install from the shell command above also applies to local sessions in the
 desktop app. The app also has a plugin browser (the + next to the prompt box, then Plugins); it may not offer a
@@ -120,12 +120,15 @@ Ways to change them:
 - In a session: `/plugin configure dont-fry-my-pc`, or `/config`, which has one row per setting.
 - At install: `--config`, repeated per setting, for example
   `claude plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc --config rule_sets=core,strict`.
-- From a shell after install: `claude plugin configure dont-fry-my-pc@dont-fry-my-pc` lists the current values;
-  to save, pass JSON on stdin:
+- From a shell after install: `claude plugin configure dont-fry-my-pc@dont-fry-my-pc` lists which settings are
+  set; to save, pass JSON on stdin. Every value must be a string, switches and numbers included:
 
   ```bash
-  echo '{"rule_sets":"core,strict"}' | claude plugin configure dont-fry-my-pc@dont-fry-my-pc --values-stdin
+  echo '{"rule_sets":"core,strict","ask_prompt":"false","strain_load_per_core":"0.8"}' | claude plugin configure dont-fry-my-pc@dont-fry-my-pc --values-stdin
   ```
+
+  An empty value does not reset a setting. To go back to a default, save the default value from the table, or
+  reinstall the plugin.
 
 Restart Claude Code after a change.
 
@@ -156,6 +159,10 @@ the default entirely. Each line is one of:
 Groups are the defaults (`ios`, `android`, `docker`, `rust`, `browser`) or any name you choose. Before a `cmd`
 runs you are asked if a `proc` or `job` of another group is running, or a `job` of its own group. Group `-` is
 only listed in the leftover report. Regexes are extended (`grep -E`). Lines starting with `#` are ignored.
+
+`cmd` regexes skip the parts of a command (split at `;`, `&`, `|` and new lines) that start with `echo`,
+`printf`, `grep`, `egrep`, `fgrep`, `rg`, `git`, `gh`, `man` or `which`, so `git commit -m "fix run:ios"` does not
+ask.
 
 ## Uninstall
 

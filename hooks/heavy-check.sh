@@ -9,6 +9,12 @@ off "$CLAUDE_PLUGIN_OPTION_ASK_PROMPT" && { cat >/dev/null; exit 0; } # drain st
 input="$(cat)"
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)" || cmd=""
 [ -n "$cmd" ] || cmd="$input" # no jq: match the raw JSON
+# Drop the parts that only print or search text, so `git commit -m "fix run:ios"` or `grep xcodebuild` don't ask.
+# shortcut: splits on ; & | and newlines without parsing quotes, so a quoted separator can still cause an ask.
+cmd="$(printf '%s\n' "$cmd" | tr ';&|' '\n\n\n' | awk '
+  BEGIN { n = split("echo printf grep egrep fgrep rg git gh man which", a, " "); for (i = 1; i <= n; i++) text[a[i]] = 1 }
+  { i = 1; while (i < NF && $i ~ /^[A-Za-z_][A-Za-z0-9_]*=/) i++
+    w = $i; sub(/^[({]+/, "", w); sub(/.*\//, "", w); if (!(w in text)) print }')"
 
 group=""
 while read -r kind g regex; do

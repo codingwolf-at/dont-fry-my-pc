@@ -19,7 +19,9 @@ Covers any heavy dev work on macOS and Linux, not only iOS and Android.
   `strain_load_per_core`, `strain_mem_level`, `strain_mem_avail_pct`.
 - New skill `/dont-fry-my-pc:cooldown`: shows strain and what is running, and stops only what you pick.
 - Labels from `patterns.conf` are escaped in the hooks' JSON output.
-- Self-check (`test/run.sh`) extended to 56 checks, including fake `/proc` for Linux.
+- The ask hook ignores parts of a command that only print or search text (`echo`, `grep`, `git`, ...), so a
+  commit message or search that mentions a build does not ask.
+- Self-check (`test/run.sh`) extended to 61 checks, including fake `/proc` for Linux.
 - Manifest metadata (author, homepage, repository, license, keywords), README rewrite, CI and a bug report
   template.
 

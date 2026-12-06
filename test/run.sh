@@ -75,6 +75,11 @@ check "docker ps is not heavy"            silent "docker ps"                    
 check "cargo build, own rustc running"    silent "cargo build --release"         "$rustc"  ""
 check "cargo build, playwright running"   ask    "cargo build --release"         "$pw"     ""
 check "playwright, playwright running"    ask    "npx playwright test"           "$pw"     ""
+check "echo mentioning ios build"         silent "echo npx expo run:ios"         "$emu"    ""
+check "git commit message mentions build" silent "git commit -m 'fix run:ios'"   "$emu"    ""
+check "grep for xcodebuild"               silent "grep -rn xcodebuild ios/"      "$emu"    ""
+check "echo then ios build"               ask    "echo go && npx expo run:ios"   "$emu"    ""
+check "env var before ios build"          ask    "CI=1 npx expo run:ios"         "$emu"    ""
 
 # Strain signals: each alone asks and names itself; quiet and missing tools stay silent.
 strain() { # name, expected reason text ("" = silent), env assignments...
