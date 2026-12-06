@@ -31,6 +31,8 @@ case "$2" in
 esac
 EOF
 printf '#!/bin/bash\necho "${FAKE_CORES-8}"\n' >"$stub/getconf"
+# Fake ps: $FAKE_PS holds "pid ppid %cpu command line" lines.
+printf '#!/bin/bash\nprintf "%%s\\n" "$FAKE_PS"\n' >"$stub/ps"
 chmod +x "$stub"/*
 # DFMP_PROCFS: no fake /proc, so the macOS paths run; the Linux checks below point it at fake files.
 export PATH="$stub:$PATH" HOME="$stub" DFMP_PROCFS="$stub/no-proc" # HOME: ignore any user patterns override
@@ -371,6 +373,43 @@ mode "slow: strain gone"                  silent slow  "npx expo run:ios"  ""   
 [ ! -e "$strong" ] && echo "ok   slow: .strong removed" || { echo "FAIL slow: .strong left"; fail=1; }
 mode "unknown mode is slow"               silent fast  "npx expo run:ios"  "$emu" ""
 mode "rules: never asks"                  silent rules "npx expo run:ios"  "$emu" 1
+
+# Mode slow: ask when a `job` of any group is busy (its processes and their children at 25% CPU or more).
+watch="node /app/node_modules/.bin/vitest --watch"
+FAKE_PS="101 1 80.0 $jest"  mode "slow: busy test run, own group asks"     ask    slow "npm test"         "" ""
+FAKE_PS="101 1 80.0 $jest"  mode "slow: busy test run, build asks"         ask    slow "npm run build"    "" ""
+FAKE_PS="101 1 80.0 $jest"  mode "slow: busy test run, ios build asks"     ask    slow "npx expo run:ios" "" ""
+FAKE_PS="101 1 0.3 $watch"  mode "slow: idle watcher, no ask"              silent slow "npm test"         "" ""
+FAKE_PS="101 1 0.2 $watch
+300 101 12.0 node worker.js
+301 300 50.0 node worker.js" mode "slow: busy grandchild of a watcher asks" ask    slow "npm test"         "" ""
+FAKE_PS="101 1 0.2 $watch
+300 1 99.0 node other.js"   mode "slow: busy process outside the tree"     silent slow "npm test"         "" ""
+FAKE_PS="101 1 15.0 $watch
+102 1 15.0 $watch"          mode "slow: two runs add up"                   ask    slow "npm test"         "" ""
+FAKE_PS="101 1 99.0 $vite"  mode "slow: busy dev server is not a job"      silent slow "npm test"         "" ""
+FAKE_PS="300 1 99.0 node x" mode "slow: nothing heavy running"             silent slow "npm test"         "" ""
+FAKE_PS="101 1 80.0 $jest"  mode "slow: light command, busy job"           silent slow "ls"               "" ""
+FAKE_PS="101 1 80.0 $jest"  mode "rules: busy job, no ask"                 silent rules "npm test"        "" ""
+FAKE_PS="101 1 80.0 $jest" CLAUDE_PLUGIN_OPTION_ASK_WHEN_BUSY=false mode "slow: ask_when_busy off" silent slow "npm test" "" ""
+FAKE_PS="101 1 80.0 $jest" CLAUDE_PLUGIN_OPTION_ASK_WHEN_BUSY=false mode "slow: ask_when_busy off, strain asks" ask slow "npm test" "" 1
+CLAUDE_PLUGIN_OPTION_ASK_WHEN_BUSY=false mode "ask: ask_when_busy off"  silent ask  "npx expo run:ios" "$emu" ""
+mode "ask: idle watcher still asks (0.2.0)"                          ask    ask  "npm test"         "$watch" ""
+out="$(printf '{"tool_input":{"command":"npm test"}}' | FAKE_PS="101 1 80.0 $jest" CLAUDE_PLUGIN_OPTION_MODE=slow "$root/hooks/heavy-check.sh")"
+case "$out" in *"already running: Test runner. Wait for it to finish, or allow this to run both."*) echo "ok   slow: busy reason names the job" ;; *) echo "FAIL slow busy reason: $out"; fail=1 ;; esac
+
+# Subagent hook: asks under strain in modes slow and ask, silent otherwise.
+agent() { # name, expected (ask|silent), mode, FAKE_HOT
+  local out got=silent
+  out="$(printf '{"tool_name":"Agent","tool_input":{"prompt":"x"}}' | CLAUDE_PLUGIN_OPTION_MODE="$3" FAKE_HOT="$4" "$root/hooks/agent-check.sh" 2>&1)"
+  case "$out" in *'"permissionDecision":"ask"'*'under strain (thermal or performance throttling)'*) got=ask ;; esac
+  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected $2, got $got: $out"; fail=1; fi
+}
+agent "agent: slow, strain asks"     ask    slow  1
+agent "agent: slow, no strain"       silent slow  ""
+agent "agent: ask, strain asks"      ask    ask   1
+agent "agent: ask, no strain"        silent ask   ""
+agent "agent: rules, strain"         silent rules 1
 
 # throttle.sh: the env file line at session start, and telling the user once when the route is broken.
 envf="$stub/envfile" st="$CLAUDE_PLUGIN_DATA/throttle-t1"

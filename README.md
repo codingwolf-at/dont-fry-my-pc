@@ -86,7 +86,12 @@ through `taskpolicy -c utility`, on Linux through `chrt -i 0` (runs only when th
 apps responsive and costs nothing when the machine is otherwise idle, but by itself it does not cool the machine:
 the same work still runs on the same cores. Only when the machine is already under strain are you asked, and if
 you allow the command it runs in background mode (`taskpolicy -b`, efficiency cores only), which is 4 to 8 times
-slower. In this mode the ask for "another heavy group is running" is off. It works through Claude Code's
+slower. You are also asked when another heavy job is busy on the machine, whoever started it (this session,
+another Claude session, a subagent, or you in a terminal), in any group including the command's own: a `job` line
+of [patterns.conf](patterns.conf) (test runner, typecheck or lint, build, xcodebuild, docker build/up,
+Playwright/Cypress) whose processes and their children use 25% CPU or more. A test runner or typechecker in watch
+mode sitting idle stays below that and does not ask. The setting `ask_when_busy` turns this ask off. Before a
+subagent starts, you are also asked while the machine is under strain (modes `slow` and `ask`). It works through Claude Code's
 session env file, which is not a documented interface: if a Claude Code update breaks it, you get one notice per
 session saying heavy commands run at normal priority. Set `mode` to `ask` for the 0.2.0 behaviour, or `rules`
 for the rule block only.
@@ -164,7 +169,8 @@ claude --plugin-dir /path/to/dont-fry-my-pc
 | --- | --- | --- |
 | `rule_block` | `true` | Give Claude the rule block at session start. |
 | `rule_sets` | `core,mobile` | Rule sets in the block: `core`, `mobile`, `strict`. Unknown names are ignored. |
-| `mode` | `slow` | `slow`: heavy commands run at low priority, ask only under strain (see [Slow mode](#what-it-does)). `ask`: ask before a heavy command while another heavy group runs or the machine is under strain, as in 0.2.0. `rules`: rule block only. |
+| `mode` | `slow` | `slow`: heavy commands run at low priority, ask only under strain or while another heavy job is busy (see [Slow mode](#what-it-does)). `ask`: ask before a heavy command while another heavy group runs or the machine is under strain, as in 0.2.0. `rules`: rule block only. |
+| `ask_when_busy` | `true` | Ask before a heavy command while another heavy job is busy (see [Slow mode](#what-it-does)); in mode `ask`, the ask for another heavy group running. `false` lets heavy jobs stack. |
 | `core_budget` | `half` | Share of CPU cores heavy tools may use: `half`, `quarter` or `all` (no caps). See [Worker caps](#what-it-does). |
 | `ask_prompt` | `true` | Replaced by `mode`. `false` counts as `mode` `rules` while `mode` is not set. |
 | `leftover_report` | `true` | Report heavy processes still running at the end of a turn. |
@@ -217,7 +223,8 @@ the default entirely. Each line is one of:
 - `job <group> <label> = <regex>`: like `proc`, but a build in progress, so it also holds back its own group.
 
 Groups are the defaults (`ios`, `android`, `docker`, `rust`, `browser`) or any name you choose. Before a `cmd`
-runs you are asked if a `proc` or `job` of another group is running, or a `job` of its own group. Group `-` is
+runs you are asked, in mode `slow`, if a `job` of any group is busy (25% CPU or more with its children); in mode
+`ask`, if a `proc` or `job` of another group is running, or a `job` of its own group. Group `-` is
 only listed in the leftover report. Regexes are extended (`grep -E`). Lines starting with `#` are ignored.
 
 `cmd` regexes skip the parts of a command (split at `;`, `&`, `|` and new lines) that start with `echo`,
@@ -287,8 +294,8 @@ leaves your settings and `patterns.conf` alone.
 what you pick, the gentle way first.
 
 **Does it slow Claude down?** Barely. Before each Bash command it matches the command against a short pattern
-list, about 1 to 2 ms inside the command's shell. Only a heavy command adds a few `sysctl` reads (and in mode `ask`
-a `pgrep` per watched process).
+list, about 1 to 2 ms inside the command's shell. Only a heavy command adds a few `sysctl` reads and one `ps`
+(about 30 to 40 ms in all; in mode `ask` a `pgrep` per watched process).
 
 **What happens with `claude -p` or in CI, where nobody can answer the prompt?** Claude Code treats the "ask" as a
 denial. Claude sees the reason, doesn't run the command, and tells you. Set `mode` to `rules` if you want those runs to go

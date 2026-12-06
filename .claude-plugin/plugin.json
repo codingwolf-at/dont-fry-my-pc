@@ -40,8 +40,14 @@
     "mode": {
       "type": "string",
       "title": "Heavy command mode",
-      "description": "slow: heavy commands run at low priority, ask only under strain. ask: ask before a heavy command while another heavy group runs or under strain (0.2.0). rules: rule block only.",
+      "description": "slow: heavy commands run at low priority, ask only under strain or while another heavy job is busy. ask: ask before a heavy command while another heavy group runs or under strain (0.2.0). rules: rule block only.",
       "default": "slow"
+    },
+    "ask_when_busy": {
+      "type": "boolean",
+      "title": "Ask when another heavy job runs",
+      "description": "Ask before a heavy command while another heavy job is busy. Off lets heavy jobs stack.",
+      "default": true
     },
     "core_budget": {
       "type": "string",

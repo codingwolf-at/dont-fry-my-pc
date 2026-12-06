@@ -40,7 +40,7 @@ One step per session, one commit per step, in this order.
 | 2 | Low priority for heavy commands. Silent by default; ask only under strain. Setting for the mode: slow, ask, rules only. | "nothing left for normal usage" | done (setting `mode`) |
 | 3 | Wider heavy list in `patterns.conf`: test runners, typecheck, lint, bundlers, monorepo task runners, package installs. | tests, whole-repo checks | done (groups `install`, `test`, `check`, `build`) |
 | 4 | Worker caps at half the cores, per tool, through each tool's own flag or environment variable. Setting: half, quarter, all. | heat, since fewer cores work | done (setting `core_budget`) |
-| 5 | One heavy job at a time across Claude sessions: the second one asks. Also look at asking before a subagent starts while the machine is under strain. | many Claudes at once | not started |
+| 5 | One heavy job at a time across Claude sessions: the second one asks. Also look at asking before a subagent starts while the machine is under strain. | many Claudes at once | done (setting `ask_when_busy`) |
 | 6 | Rules rewrite. Core: tests for changed files only; checks scoped to changed packages; no watch mode; big merges in batches, lockfile regenerated once at the end, no full typecheck between batches; targeted search over wide scans. Mobile becomes an optional set, off by default. | all four, at the source | not started |
 | 7 | Find hogs by CPU use, not by name, in the leftover report and the cooldown skill. | watchers, indexers, unknown tools | not started |
 | 8 | README leads with any dev work on a weak machine; changelog; version 0.3.0; fresh-install test as done for 0.2.0. | release | not started |

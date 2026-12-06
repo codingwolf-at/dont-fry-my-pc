@@ -1,6 +1,7 @@
 #!/bin/bash
-# PreToolUse(Bash): before a heavy command, ask the user if the machine is under strain, and in mode ask
-# also if another heavy group is still running. Never denies; silent otherwise.
+# PreToolUse(Bash): before a heavy command, ask the user if the machine is under strain, or if another heavy
+# job is busy (mode slow: a busy `job` line of any group; mode ask, as in 0.2.0: another group's proc or job,
+# or a job of its own group, busy or not). Setting ask_when_busy off drops the second. Never denies.
 # In mode slow, an allowed command under strain runs in background mode: the .strong file tells clamp-run.sh.
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=hooks/lib.sh
@@ -12,11 +13,13 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -n "$cmd" ] || cmd="$input" # no jq: match the raw JSON
 group="$(DFMP_CMD="$cmd" awk -f "$here/match.awk" "$conf")" || exit 0
 
-busy=""
-[ "$mode" = ask ] && busy="$(running "$group")"
+busy="" next="Wait for it to finish, or allow this to run both."
+if ! off "$CLAUDE_PLUGIN_OPTION_ASK_WHEN_BUSY"; then
+  if [ "$mode" = ask ]; then busy="$(running "$group")" next="Shut it down first, or allow this to run both."; else busy="$(busy)"; fi
+fi
 
 reason=""
-[ -n "$busy" ] && reason="dont-fry-my-pc: already running: $(echo "$busy" | join). Shut it down first, or allow this to run both."
+[ -n "$busy" ] && reason="dont-fry-my-pc: already running: $(echo "$busy" | join). $next"
 why="$(strain)" && reason="${reason:+$reason }dont-fry-my-pc: the machine is under strain ($why). Consider waiting before this $group command."
 if [ "$mode" = slow ]; then
   strong="$(state throttle "$input").strong"

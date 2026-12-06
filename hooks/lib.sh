@@ -15,6 +15,7 @@ case "${CLAUDE_PLUGIN_OPTION_STRAIN_MEM_AVAIL_PCT:-x}" in *[!0-9]*) ;; *) STRAIN
 off() { case "$1" in false | False | FALSE | 0 | off | no) return 0 ;; *) return 1 ;; esac; }
 procfs="${DFMP_PROCFS:-/proc}" # the test points this at fake files
 # mode: slow (default), ask or rules. 0.2.0's ask_prompt=false means rules while mode is unset.
+# shellcheck disable=SC2034 # mode is read by the scripts that source this file
 case "$CLAUDE_PLUGIN_OPTION_MODE" in
   slow | ask | rules) mode="$CLAUDE_PLUGIN_OPTION_MODE" ;;
   *) mode=slow && off "$CLAUDE_PLUGIN_OPTION_ASK_PROMPT" && mode=rules ;;
@@ -50,6 +51,30 @@ running() {
     fi
     pgrep -f -- "${rest#* = }" >/dev/null 2>&1 && echo "${rest%% = *}"
   done <"$conf"
+}
+
+# busy: labels of `job` lines (any group) whose processes, with all their children, use at least
+# BUSY_CPU percent CPU, one per line. An idle watch-mode runner or typechecker matches a job line but
+# stays below it. ps %cpu is a decaying average over up to a minute on macOS and the lifetime average
+# (CPU time / time since start) on Linux. One ps and one awk, not a pgrep per line: about 20 ms.
+BUSY_CPU=25
+busy() {
+  LC_ALL=C ps -A -ww -o pid= -o ppid= -o pcpu= -o args= 2>/dev/null | awk -v min="$BUSY_CPU" '
+    NR == FNR {
+      if ($1 != "job" || !sub(/^[ \t]*job[ \t]+[^ \t]+[ \t]+/, "") || !(i = index($0, " = "))) next
+      k++; label[k] = substr($0, 1, i - 1); re[k] = substr($0, i + 3); next
+    }
+    {
+      par[$1] = $2; cpu[$1] = $3; a = $0; sub(/^[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+[0-9.]+[ \t]+/, "", a)
+      for (j = 1; j <= k; j++) if (a ~ re[j]) tree[j, $1] = 1
+    }
+    END {
+      for (j = 1; j <= k; j++) {
+        do { more = 0; for (p in par) if (!((j, p) in tree) && ((j, par[p]) in tree)) { tree[j, p] = 1; more = 1 } } while (more)
+        s = 0; for (p in par) if ((j, p) in tree) s += cpu[p]
+        if (s >= min) print label[j]
+      }
+    }' "$conf" -
 }
 
 # strain: prints what strains the machine (throttling, high load, memory pressure) and
