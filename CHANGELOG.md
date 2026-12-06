@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.1 (2026-12-06)
+
+### Fixes
+
+- **Background mode no longer sticks after a No.** The marker written when the plugin asks now holds the command it
+  asked about. Only that command runs in background mode, once; the next heavy command removes the marker, so a
+  command you type with `!` after answering No runs at the normal low priority.
+- **Upgrading:** 0.3.0 received commits after its version was set, which `claude plugin update` does not see. If
+  it says you are already at the latest version, uninstall and install again (see the README's Install section).
+
+### Docs
+
+- README: answering No stops the turn and Claude is not told why, with an example of what to type next.
+- README: the leftover report is shown as it appears (`Stop says: ...`), the settings table lists each setting's
+  title as `/plugin` shows it, and the Privacy section describes the background-mode marker.
+- README: a recording of a real session (`assets/demo.gif`) replaces the top image.
+
 ## 0.3.0 (2026-12-06)
 
 Covers any dev work on a weak machine, not only mobile: tests, checks, builds, installs, and several Claude

@@ -522,9 +522,9 @@ printf '%s\n' '#!/bin/sh' 't="${0##*/}"' \
   '[ -n "$FAKE_FAIL" ] && exit 1' '[ "$3" = : ] || echo "$t $a" >>"$FAKE_LOG"' 'exec "$@"' >"$stub/fake"
 printf '#!/bin/sh\necho "cargo $*"\n' >"$stub/cargo"
 chmod +x "$stub/fake" "$stub/cargo"
-kit() { # name, tools: a PATH folder holding only these fakes and awk, cat, cargo
+kit() { # name, tools: a PATH folder holding only these fakes and awk, cat, tr, rm, cargo
   local d="$stub/kit-$1" t
-  mkdir -p "$d" && ln -s "$(command -v awk)" "$(command -v cat)" "$stub/cargo" "$d/"
+  mkdir -p "$d" && ln -s "$(command -v awk)" "$(command -v cat)" "$(command -v tr)" "$(command -v rm)" "$stub/cargo" "$d/"
   shift
   for t; do ln -s "$stub/fake" "$d/$t"; done
 }
@@ -560,9 +560,18 @@ cargo build
 X"                                                                                           "*" "cargo build"
   clamp "echo mentioning heavy"         "$sh" mac   "echo cargo build"                       "" "cargo build"
   clamp "git message mentioning heavy"  "$sh" mac   "git commit -m 'cargo build' 2>/dev/null; echo done" "" "done"
-  : >"$st.strong"
-  clamp "under strain: background"      "$sh" mac   "cargo build"                            "taskpolicy -b" "cargo build"
-  rm -f "$st.strong"
+  # .strong holds the command the strain ask was about: only that command runs in background mode, once.
+  printf '{"session_id":"t1","tool_input":{"command":"cargo build"}}' |
+    CLAUDE_PLUGIN_OPTION_MODE=slow FAKE_HOT=1 "$root/hooks/heavy-check.sh" >/dev/null
+  clamp "under strain: echo keeps marker" "$sh" mac "echo hi"                                "" "hi"
+  clamp "under strain: allowed runs in background" "$sh" mac "cargo build"                   "taskpolicy -b" "cargo build"
+  [ ! -e "$st.strong" ] && echo "ok   under strain: marker gone after use ($sh)" || { echo "FAIL under strain: marker left ($sh)"; fail=1; }
+  clamp "after use: utility again"      "$sh" mac   "cargo build"                            "taskpolicy -c utility" "cargo build"
+  printf 'cargo build' >"$st.strong" # the user answered No: the marker stays
+  clamp "after a No: other command utility" "$sh" mac "cargo test"                          "taskpolicy -c utility" "cargo test"
+  [ ! -e "$st.strong" ] && echo "ok   after a No: stale marker removed ($sh)" || { echo "FAIL after a No: marker left ($sh)"; fail=1; }
+  printf "%s" "cargo build --features 'a b'" >"$st.strong"
+  clamp "under strain: quoted command"  "$sh" mac   "cargo build --features 'a b' | cat"     "taskpolicy -b" "cargo build --features a b"
   clamp "Linux: chrt"                   "$sh" linux "cargo build"                            "chrt -i 0" "cargo build"
   clamp "no chrt: nice"                 "$sh" nice  "cargo build"                            "nice -n 19" "cargo build"
   clamp "no tool: unchanged"            "$sh" none  "cargo build; exit 3"                    "" "cargo build" 3

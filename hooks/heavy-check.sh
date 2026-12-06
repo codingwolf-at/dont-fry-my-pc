@@ -2,7 +2,8 @@
 # PreToolUse(Bash): before a heavy command, ask the user if the machine is under strain, or if another heavy
 # job is busy (mode slow: a busy `job` line of any group; mode ask, as in 0.2.0: another group's proc or job,
 # or a job of its own group, busy or not). Setting ask_when_busy off drops the second. Never denies.
-# In mode slow, an allowed command under strain runs in background mode: the .strong file tells clamp-run.sh.
+# In mode slow, an allowed command under strain runs in background mode: the .strong file, holding this command's
+# text, tells clamp-run.sh (a hook cannot see the user's answer, so the clamp matches the command it runs).
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=hooks/lib.sh
 . "$here/lib.sh"
@@ -28,7 +29,7 @@ if [ "$mode" = slow ]; then
   strong="$(state throttle "$input").strong"
   if [ -n "$reason" ]; then
     reason="$reason If you allow it, it runs in background mode: much slower, but easier on the machine."
-    { mkdir -p "${strong%/*}" && : >"$strong"; } 2>/dev/null
+    { mkdir -p "${strong%/*}" && printf '%s' "$cmd" >"$strong"; } 2>/dev/null
   else
     rm -f "$strong" 2>/dev/null
   fi

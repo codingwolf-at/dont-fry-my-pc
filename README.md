@@ -134,7 +134,11 @@ Before a heavy command you get a permission prompt in two cases:
 
 You allow or deny it as with any permission prompt. If you allow it, on macOS the command runs in background mode
 (`taskpolicy -b`): efficiency cores only, about 4 to 8 times slower, much less load. On Linux it stays at the low
-priority of step 2. The setting `ask_when_busy` turns off the first case.
+priority of step 2. Background mode applies only to the command you allowed, once. The setting `ask_when_busy`
+turns off the first case.
+
+If you answer No, Claude Code stops the turn ("Interrupted · What should Claude do instead?") and Claude is not
+told why. Tell it what to do next, for example: `wait for the build to finish, then run them`.
 
 ### 5. An ask before a subagent under strain
 
@@ -152,7 +156,7 @@ At the end of a turn, if heavy things are still running (anything in [patterns.c
 and watchers included), you see one line:
 
 ```
-dont-fry-my-pc: still running: Test runner, Vite dev server. Shut down what you no longer need.
+Stop says: dont-fry-my-pc: still running: Test runner, Vite dev server. Shut down what you no longer need.
 ```
 
 It kills nothing. It reports a list once per session and stays quiet while that list stays the same, so a dev
@@ -262,23 +266,27 @@ claude plugin update dont-fry-my-pc@dont-fry-my-pc
 
 Restart Claude Code after upgrading.
 
+If you installed 0.3.0 early and `claude plugin update` says it is already at the latest version, uninstall and
+install again: `claude plugin uninstall dont-fry-my-pc@dont-fry-my-pc`, then
+`claude plugin install dont-fry-my-pc@dont-fry-my-pc`.
+
 Upgrading from 0.2.0: the default mode is now `slow`, and the mobile rules are opt-in. See
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Settings
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `mode` | `slow` | `slow`: heavy commands at low priority, ask only under strain or while another heavy job is busy. `ask`: no low priority, ask while another heavy group runs or under strain (0.2.0). `rules`: rule block and leftover report only. See [Modes](#modes). Any other value counts as `slow`. |
-| `core_budget` | `half` | Share of CPU cores heavy tools may use: `half`, `quarter` or `all` (no worker caps). Any other value counts as `half`. See [Worker caps](#3-worker-caps). |
-| `ask_when_busy` | `true` | Ask before a heavy command while another heavy job is busy (in mode `ask`: while another heavy group runs). `false` lets heavy jobs stack; the strain ask stays. |
-| `rule_block` | `true` | Give Claude the rule block at session start. |
-| `rule_sets` | `core` | Rule sets in the block: `core`, `mobile`, `strict`, for example `core,mobile`. Unknown names are ignored. |
-| `leftover_report` | `true` | Report heavy processes still running at the end of a turn. |
-| `strain_load_per_core` | `1.0` | Strain when the 1-minute load average is at or above this many per core. |
-| `strain_mem_level` | `2` | macOS: strain at or above this memory pressure level (1 normal, 2 warn, 4 critical). |
-| `strain_mem_avail_pct` | `10` | Linux: strain when available memory is below this percent of total. |
-| `ask_prompt` | `true` | Replaced by `mode`. `false` counts as `mode` `rules` while `mode` is not set. |
+| Setting | Title in `/plugin` | Default | Meaning |
+| --- | --- | --- | --- |
+| `mode` | Heavy command mode | `slow` | `slow`: heavy commands at low priority, ask only under strain or while another heavy job is busy. `ask`: no low priority, ask while another heavy group runs or under strain (0.2.0). `rules`: rule block and leftover report only. See [Modes](#modes). Any other value counts as `slow`. |
+| `core_budget` | Core budget | `half` | Share of CPU cores heavy tools may use: `half`, `quarter` or `all` (no worker caps). Any other value counts as `half`. See [Worker caps](#3-worker-caps). |
+| `ask_when_busy` | Ask when another heavy job runs | `true` | Ask before a heavy command while another heavy job is busy (in mode `ask`: while another heavy group runs). `false` lets heavy jobs stack; the strain ask stays. |
+| `rule_block` | Rule block | `true` | Give Claude the rule block at session start. |
+| `rule_sets` | Rule sets | `core` | Rule sets in the block: `core`, `mobile`, `strict`, for example `core,mobile`. Unknown names are ignored. |
+| `leftover_report` | Leftover report | `true` | Report heavy processes still running at the end of a turn. |
+| `strain_load_per_core` | Load per core | `1.0` | Strain when the 1-minute load average is at or above this many per core. |
+| `strain_mem_level` | macOS memory pressure level | `2` | macOS: strain at or above this memory pressure level (1 normal, 2 warn, 4 critical). |
+| `strain_mem_avail_pct` | Linux available memory % | `10` | Linux: strain when available memory is below this percent of total. |
+| `ask_prompt` | Ask before heavy commands (old) | `true` | Replaced by `mode`. `false` counts as `mode` `rules` while `mode` is not set. |
 
 A switch is off only when set to `false`, `0`, `off` or `no`. A threshold that is not a plain non-negative number
 keeps its default.
@@ -364,7 +372,8 @@ The plugin is a few bash scripts. They make no network requests and send nothing
 
 - the hook input Claude Code passes them: the Bash command Claude is about to run, and the session id;
 - in mode `slow`, inside the shell of each Bash command Claude runs, that shell's command string (the command plus
-  Claude Code's setup around it), to match it against `patterns.conf`; it is not stored;
+  Claude Code's setup around it), to match it against `patterns.conf` and the background-mode marker below; it is
+  not stored;
 - the process list: in mode `slow`, before a heavy command, each process's PID, parent PID, CPU use and command line (`ps`), and
   `pgrep -f` matches for the leftover report and mode `ask`; for the cool-down status, also each process's owner
   and memory use, and your user id;
@@ -378,8 +387,11 @@ They write:
   setting the worker cap variables, one that loads the low-priority script;
 - small state files in the plugin's data folder (or `$TMPDIR/dont-fry-my-pc` if Claude Code does not provide
   one): per session, the labels from the last leftover report, and empty marker files saying that low priority
-  works, that a broken route was already reported, and that you allowed a command under strain. Files older than
-  a week are deleted.
+  works and that a broken route was already reported. Files older than a week are deleted.
+- in mode `slow`, when it asks before a heavy command, a background-mode marker in that folder
+  (`throttle-<session id>.strong`) holding that command's text, in plain text. The next heavy command that runs
+  deletes it: it runs in background mode only if it is that command. A later heavy command from Claude that
+  needs no ask also deletes it.
 
 What they print (the rule block, the prompt reasons, the notices, the leftover report, the status script output)
 becomes part of your Claude Code session like any other hook or command output.

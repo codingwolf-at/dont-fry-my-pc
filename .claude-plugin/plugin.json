@@ -1,6 +1,6 @@
 {
   "name": "dont-fry-my-pc",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Keeps Claude Code from overloading a weak or hot machine during any dev work on macOS and Linux: rules for scoped tests and checks, heavy commands at low priority with worker caps, an ask when the machine is under strain or another heavy job is busy, a report of what is left running, and a cool-down skill.",
   "author": {
     "name": "Atul Tameshwari",

@@ -29,6 +29,8 @@ The hooks are plain bash with no build step. They must run on macOS's bash 3.2 a
   `taskpolicy`, `chrt` or `nice` to lower a command's priority. Never call `simctl`, `adb` or `docker`, which can
   wake a service.
 - Never block a command and never kill a process from a hook.
+- Every published change bumps the version in `.claude-plugin/plugin.json`: `claude plugin update` compares
+  version strings and ignores new commits with the same version.
 
 Before opening a pull request:
 
