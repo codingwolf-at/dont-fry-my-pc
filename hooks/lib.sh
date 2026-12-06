@@ -20,6 +20,18 @@ case "$CLAUDE_PLUGIN_OPTION_MODE" in
   *) mode=slow && off "$CLAUDE_PLUGIN_OPTION_ASK_PROMPT" && mode=rules ;;
 esac
 
+# budget: the worker cap for heavy tools from core_budget (half, the default, or quarter) and the online
+# core count, rounded down, at least 1. Prints nothing for all, or when the core count is unknown.
+budget() {
+  local n d=2
+  case "$CLAUDE_PLUGIN_OPTION_CORE_BUDGET" in all) return ;; quarter) d=4 ;; esac
+  n="$(getconf _NPROCESSORS_ONLN 2>/dev/null)"
+  case "$n" in '' | *[!0-9]*) return ;; esac
+  n=$((n / d))
+  [ "$n" -ge 1 ] || n=1
+  echo "$n"
+}
+
 conf="$HOME/.claude/dont-fry-my-pc/patterns.conf"
 # shellcheck disable=SC2154 # $here is set by the caller
 [ -f "$conf" ] || conf="$here/../patterns.conf"

@@ -20,7 +20,7 @@ cat >"$stub/pmset" <<'EOF'
 [ -n "$FAKE_NOTOOLS" ] && exit 127
 if [ -n "$FAKE_HOT" ]; then echo "CPU_Speed_Limit = 70"; else echo "Note: No thermal warning level has been recorded"; fi
 EOF
-# Fake sysctl (macOS load and memory pressure) and getconf (8 cores).
+# Fake sysctl (macOS load and memory pressure) and getconf ($FAKE_CORES cores, default 8).
 cat >"$stub/sysctl" <<'EOF'
 #!/bin/bash
 [ -n "$FAKE_NOTOOLS" ] && exit 127
@@ -30,7 +30,7 @@ case "$2" in
   *) exit 1 ;;
 esac
 EOF
-printf '#!/bin/bash\necho 8\n' >"$stub/getconf"
+printf '#!/bin/bash\necho "${FAKE_CORES-8}"\n' >"$stub/getconf"
 chmod +x "$stub"/*
 # DFMP_PROCFS: no fake /proc, so the macOS paths run; the Linux checks below point it at fake files.
 export PATH="$stub:$PATH" HOME="$stub" DFMP_PROCFS="$stub/no-proc" # HOME: ignore any user patterns override
@@ -378,13 +378,56 @@ thr() { printf '{"session_id":"%s"}' "${2:-t1}" | CLAUDE_PLUGIN_OPTION_MODE=slow
 out="$(CLAUDE_ENV_FILE="$envf" thr start; CLAUDE_ENV_FILE="$envf" thr start)"
 [ -z "$out" ] && [ "$(grep -c 'clamp.sh' "$envf")" = 1 ] && echo "ok   throttle: one env file line" || { echo "FAIL throttle start: $out: $(cat "$envf")"; fail=1; }
 out="$(printf '{"session_id":"t2"}' | CLAUDE_ENV_FILE="$stub/envfile-ask" CLAUDE_PLUGIN_OPTION_MODE=ask "$root/hooks/throttle.sh" start)"
-[ -z "$out" ] && [ ! -e "$stub/envfile-ask" ] && echo "ok   throttle: mode ask writes nothing" || { echo "FAIL throttle ask: $out"; fail=1; }
+[ -z "$out" ] && ! grep -q clamp.sh "$stub/envfile-ask" && echo "ok   throttle: mode ask writes no clamp line" || { echo "FAIL throttle ask: $out"; fail=1; }
 out="$(unset CLAUDE_ENV_FILE; thr start t3; thr check t3)"
 case "$out" in *'"systemMessage":"dont-fry-my-pc: Claude Code gave the plugin no env file, so heavy commands run at normal priority.'*'}') echo "ok   throttle: no env file, told once" ;; *) echo "FAIL throttle no env file: $out"; fail=1 ;; esac
 [ "$(printf '%s\n' "$out" | grep -c systemMessage)" = 1 ] || { echo "FAIL throttle told twice: $out"; fail=1; }
 out="$(thr check)"
 case "$out" in *'low priority is not being applied'*) echo "ok   throttle: no .ok, told" ;; *) echo "FAIL throttle check: $out"; fail=1 ;; esac
 rm -f "$st.told"
+
+# Worker caps (core_budget): N from the core count, the env file line, and the rule line for flag-only tools.
+for c in "1 half 1" "2 half 1" "4 half 2" "8 half 4" "10 half 5" "1 quarter 1" "4 quarter 1" "8 quarter 2" "10 quarter 2" \
+  "8 all -" "8 junk 4" "x half -" "- half -"; do
+  set -- $c
+  got="$(export FAKE_CORES="${1#-}" CLAUDE_PLUGIN_OPTION_CORE_BUDGET="$2"; here="$root/hooks"; . "$root/hooks/lib.sh"; budget)"
+  [ "${got:--}" = "$3" ] && echo "ok   budget: $1 cores, $2: ${3}" || { echo "FAIL budget $1 cores $2: got '$got', want $3"; fail=1; }
+done
+caps() { # name, env file, then env assignments for throttle.sh start (run twice: resume, clear, compact)
+  local f="$2"; shift 2; rm -f "$f"
+  printf '{"session_id":"c1"}' | env CLAUDE_ENV_FILE="$f" "$@" "$root/hooks/throttle.sh" start >/dev/null
+  printf '{"session_id":"c1"}' | env CLAUDE_ENV_FILE="$f" "$@" "$root/hooks/throttle.sh" start >/dev/null
+  grep -c CARGO_BUILD_JOBS "$f" 2>/dev/null || echo 0
+}
+cf="$stub/envfile-caps"
+[ "$(caps slow "$cf" CLAUDE_PLUGIN_OPTION_MODE=slow)" = 1 ] && [ "$(grep -c clamp.sh "$cf")" = 1 ] && echo "ok   caps: slow, one line after two starts" || { echo "FAIL caps slow: $(cat "$cf")"; fail=1; }
+[ "$(caps ask "$cf" CLAUDE_PLUGIN_OPTION_MODE=ask)" = 1 ] && echo "ok   caps: ask exports" || { echo "FAIL caps ask: $(cat "$cf")"; fail=1; }
+[ "$(caps rules "$cf" CLAUDE_PLUGIN_OPTION_MODE=rules)" = 0 ] && echo "ok   caps: rules exports nothing" || { echo "FAIL caps rules: $(cat "$cf")"; fail=1; }
+[ "$(caps all "$cf" CLAUDE_PLUGIN_OPTION_MODE=ask CLAUDE_PLUGIN_OPTION_CORE_BUDGET=all)" = 0 ] && echo "ok   caps: all exports nothing" || { echo "FAIL caps all: $(cat "$cf")"; fail=1; }
+caps x "$cf" CLAUDE_PLUGIN_OPTION_MODE=ask >/dev/null
+for sh in "$(command -v bash)" "$(command -v zsh)"; do
+  [ -n "$sh" ] || continue
+  out="$(env -u CARGO_BUILD_JOBS -u RUST_TEST_THREADS -u GOFLAGS -u PYTEST_XDIST_AUTO_NUM_WORKERS -u TURBO_CONCURRENCY \
+    "$sh" -uc "$(cat "$cf")"'
+echo "$CARGO_BUILD_JOBS $RUST_TEST_THREADS ${GOFLAGS-unset} $PYTEST_XDIST_AUTO_NUM_WORKERS $TURBO_CONCURRENCY"; env | grep -c "^CARGO_BUILD_JOBS="' 2>&1)"
+  [ "$out" = "4 4 unset 4 4
+1" ] && echo "ok   caps: exported in $sh" || { echo "FAIL caps exported ($sh): $out"; fail=1; }
+  out="$(CARGO_BUILD_JOBS=7 TURBO_CONCURRENCY=1 "$sh" -c "$(cat "$cf")"'
+echo "$CARGO_BUILD_JOBS $TURBO_CONCURRENCY"' 2>&1)"
+  [ "$out" = "7 1" ] && echo "ok   caps: user values kept ($sh)" || { echo "FAIL caps user values ($sh): $out"; fail=1; }
+done
+# Never above a tool default: cargo, Rust tests and xdist default to the core count, turbo to 10.
+for c in 1 2 3 8 18 20 64; do
+  n="$(FAKE_CORES=$c; export FAKE_CORES; here="$root/hooks"; . "$root/hooks/lib.sh"; budget)"
+  FAKE_CORES=$c caps "$c cores" "$cf" CLAUDE_PLUGIN_OPTION_MODE=ask >/dev/null
+  t=0; grep -q TURBO_CONCURRENCY "$cf" && t=1
+  [ "$n" -le "$c" ] && { [ "$n" -lt 10 ] && [ $t = 1 ] || { [ "$n" -ge 10 ] && [ $t = 0 ]; }; } &&
+    echo "ok   caps: $c cores, N=$n, turbo $t" || { echo "FAIL caps default $c cores: N=$n turbo $t"; fail=1; }
+done
+out="$("$root/hooks/rules.sh")"
+case "$out" in *'- Worker cap on this machine is 4. Pass it yourself: jest and vitest `--maxWorkers=4`, Gradle `--max-workers=4`, `go build` and `go test` `-p 4`, xcodebuild `-jobs 4` and `-maximum-parallel-testing-workers 4`.') echo "ok   rules: worker cap line" ;; *) echo "FAIL rules: worker cap line: $out"; fail=1 ;; esac
+out="$(CLAUDE_PLUGIN_OPTION_CORE_BUDGET=all "$root/hooks/rules.sh")"
+case "$out" in *'Worker cap'*) echo "FAIL rules: cap line with all"; fail=1 ;; *) echo "ok   rules: no cap line with all" ;; esac
 
 # clamp.sh and clamp-run.sh in a real shell, the way Claude Code runs a Bash command: the env file text, then
 # eval '<command>' < /dev/null && pwd -P >| <cwd file>. Fake taskpolicy, chrt and nice log and run the rest.

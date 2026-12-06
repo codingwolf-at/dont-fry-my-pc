@@ -6,6 +6,10 @@
   `taskpolicy -c utility`; Linux `chrt -i 0`, else `nice -n 19`). Under strain you are asked, and an allowed
   command runs in background mode (`taskpolicy -b`). `ask` keeps the 0.2.0 behaviour, `rules` keeps only the rule
   block. Works through Claude Code's session env file; when that stops working you get one notice per session.
+- New setting `core_budget`, default `half`: worker caps at half the cores (or `quarter`, or `all` for none).
+  Modes `slow` and `ask` set `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`,
+  `PYTEST_XDIST_AUTO_NUM_WORKERS` and `TURBO_CONCURRENCY` for Claude's commands when you have not set them; the
+  rule block tells Claude the flags for jest, vitest, Gradle, Go and xcodebuild.
 - `ask_prompt` is replaced by `mode`: `ask_prompt=false` still counts as `mode` `rules` while `mode` is not set.
 - Command matching moved into one awk script shared by the ask hook and the low-priority code.
 - Wider default `patterns.conf` for general dev work: new groups `install`, `test`, `check` (typecheck and lint)

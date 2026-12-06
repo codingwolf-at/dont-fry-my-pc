@@ -43,6 +43,12 @@
       "description": "slow: heavy commands run at low priority, ask only under strain. ask: ask before a heavy command while another heavy group runs or under strain (0.2.0). rules: rule block only.",
       "default": "slow"
     },
+    "core_budget": {
+      "type": "string",
+      "title": "Core budget",
+      "description": "Share of CPU cores heavy tools may use: half, quarter or all (no worker caps).",
+      "default": "half"
+    },
     "ask_prompt": {
       "type": "boolean",
       "title": "Ask before heavy commands (old)",

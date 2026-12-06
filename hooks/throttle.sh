@@ -2,10 +2,19 @@
 # Mode slow: heavy commands run at low priority, through Claude Code's env file (see clamp.sh).
 #   throttle.sh start  (SessionStart): add one line to the env file that sources clamp.sh.
 #   throttle.sh check  (PostToolUse Bash): if a command ran without clamp.sh, the route is broken.
-# Either way a broken route is told to the user once per session.
+# Either way a broken route is told to the user once per session. Modes slow and ask also get the worker caps line.
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=hooks/lib.sh
 . "$here/lib.sh"
+# Modes slow and ask, at start: one more env file line that caps the workers of tools that read an environment
+# variable (README, "Worker caps"). A value the user set wins (${X:-N}). Turbo only below its default of 10.
+if [ "$1" = start ] && [ "$mode" != rules ] && [ -n "$CLAUDE_ENV_FILE" ] && n="$(budget)" && [ -n "$n" ]; then
+  # shellcheck disable=SC2016 # the ${...} expand in the Bash shell, not here
+  caps="$(printf 'export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-%s}" RUST_TEST_THREADS="${RUST_TEST_THREADS:-%s}" PYTEST_XDIST_AUTO_NUM_WORKERS="${PYTEST_XDIST_AUTO_NUM_WORKERS:-%s}"' "$n" "$n" "$n")"
+  # shellcheck disable=SC2016
+  [ "$n" -lt 10 ] && caps="$caps"' TURBO_CONCURRENCY="${TURBO_CONCURRENCY:-'"$n"'}"'
+  grep -qxF "$caps" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$caps" >>"$CLAUDE_ENV_FILE" 2>/dev/null
+fi
 [ "$mode" = slow ] || { cat >/dev/null; exit 0; }
 input="$(cat)"
 st="$(state throttle "$input")"

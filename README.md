@@ -91,6 +91,17 @@ session env file, which is not a documented interface: if a Claude Code update b
 session saying heavy commands run at normal priority. Set `mode` to `ask` for the 0.2.0 behaviour, or `rules`
 for the rule block only.
 
+**Worker caps** (setting `core_budget`). Fewer workers is what cuts heat. The cap N is half the online cores by
+default (1, 1, 2, 4 and 5 on 1, 2, 4, 8 and 10 cores) or a quarter (1, 1, 1, 2, 2), rounded down and at least 1.
+In modes `slow` and `ask` these are set for every Bash command Claude runs, unless you already set them:
+`CARGO_BUILD_JOBS` (cargo), `RUST_TEST_THREADS` (Rust tests), `PYTEST_XDIST_AUTO_NUM_WORKERS` (pytest-xdist
+`-n auto`) and `TURBO_CONCURRENCY` (turbo, only below its default of 10). Note that these environment variables win over the same setting in a project's own config (such as
+`.cargo/config.toml` or `turbo.json`). jest, vitest, Gradle and xcodebuild have no such variable, and Go's
+`GOFLAGS` would replace flags saved with `go env -w`, so for these the rule block gives Claude the exact flags
+(`go build` and `go test` `-p N`), and capping them relies on Claude passing them. make (1 job by default), nx (3 by
+default, and `NX_PARALLEL` overrides `nx.json`), eslint (one thread by default), tsc and webpack are left alone.
+`core_budget` `all` sets no caps.
+
 Strain means any of:
 
 - macOS throttling: `pmset -g therm` reports a CPU speed limit below 100, or a recorded thermal or performance
@@ -154,6 +165,7 @@ claude --plugin-dir /path/to/dont-fry-my-pc
 | `rule_block` | `true` | Give Claude the rule block at session start. |
 | `rule_sets` | `core,mobile` | Rule sets in the block: `core`, `mobile`, `strict`. Unknown names are ignored. |
 | `mode` | `slow` | `slow`: heavy commands run at low priority, ask only under strain (see [Slow mode](#what-it-does)). `ask`: ask before a heavy command while another heavy group runs or the machine is under strain, as in 0.2.0. `rules`: rule block only. |
+| `core_budget` | `half` | Share of CPU cores heavy tools may use: `half`, `quarter` or `all` (no caps). See [Worker caps](#what-it-does). |
 | `ask_prompt` | `true` | Replaced by `mode`. `false` counts as `mode` `rules` while `mode` is not set. |
 | `leftover_report` | `true` | Report heavy processes still running at the end of a turn. |
 | `strain_load_per_core` | `1.0` | Strain when the 1-minute load average is at or above this many per core. |
