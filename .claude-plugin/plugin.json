@@ -23,9 +23,6 @@
     "monorepo",
     "subagents"
   ],
-  "network": {
-    "hosts": []
-  },
   "userConfig": {
     "rule_block": {
       "type": "boolean",
