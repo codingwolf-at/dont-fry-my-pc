@@ -357,6 +357,42 @@ $sim
 $metro"
 cool "cooldown: build marked"    "1. xcodebuild (group ios, build in progress): PIDs 101"  FAKE_RUNNING="$xcb"
 
+# Hogs by CPU (fake ps: pid ppid uid %cpu rss-KB args): grouped by name and owner, top 5 at 25% or more,
+# numbered after the pattern list; system, other users' and Claude's entries unnumbered; pattern matches
+# (fake pgrep: PID 101) and their children left out.
+me="$(id -u)"
+hogs="1 0 0 0.0 1000 /sbin/launchd
+414 1 88 40.0 86000 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon
+500 1 $me 30.0 300000 /Applications/Claude.app/Contents/MacOS/Claude
+501 500 $me 20.0 200000 /Users/x/Library/Application Support/Claude/claude-code/2.1/claude.app/Contents/MacOS/claude --verbose
+600 1 $me 60.0 400000 node /app/node_modules/.bin/indexer.js --watch
+601 600 $me 30.0 100000 node /app/worker.js
+700 1 $me 10.0 1000 /usr/local/bin/mytool
+800 1 $me 45.0 2097152 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+801 800 $me 20.0 1048576 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper --type=renderer
+900 1 0 55.0 1000 /usr/local/bin/rootthing
+950 1 $me 26.0 1000 /opt/x/sixth
+101 1 $me 80.0 500000 $gradle
+102 101 $me 30.0 1000 /usr/bin/java worker"
+cool "cooldown: hogs by CPU"     "Running:
+1. Gradle daemon (group android): PIDs 101
+Busy now (not in patterns.conf, 25% CPU or more; - means do not stop):
+2. node indexer.js: 90% CPU, 488 MB, PID 600 (2 processes)
+3. Google Chrome (app, may hold unsaved work): 65% CPU, 3.0 GB, PID 800 (2 processes)
+- rootthing (system, do not stop): 55% CPU, 0 MB, PID 900
+- Claude (Claude itself, do not stop): 50% CPU, 488 MB, PID 500 (2 processes)
+- WindowServer (system, do not stop): 40% CPU, 83 MB, PID 414"   FAKE_RUNNING="$gradle" FAKE_PS="$hogs"
+out="$(FAKE_RUNNING="$gradle" FAKE_PS="$hogs" "$root/skills/cooldown/status.sh" 2>&1)"
+case "$out" in *mytool* | *sixth* | *worker* | *GradleDaemon*) echo "FAIL cooldown: under threshold, 6th or pattern match listed: $out"; fail=1 ;;
+  *) echo "ok   cooldown: no hog under 25%, past top 5 or matching a pattern" ;; esac
+cool "cooldown: Claude Code on node"  "- node cli.js (Claude itself, do not stop): 30% CPU"  FAKE_RUNNING= \
+  FAKE_PS="7 1 $me 30.0 1000 node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js"
+cool "cooldown: no hogs"         "Running: nothing heavy
+Busy now: nothing else at 25% CPU or more"                  FAKE_RUNNING= FAKE_PS="700 1 $me 24.0 1000 /usr/local/bin/mytool"
+# The leftover report stays name-only: an unlisted hog never makes it speak, turn after turn.
+FAKE_PS="$hogs" stop "leftovers: unlisted hog not reported"     "" s6 ""
+FAKE_PS="$hogs" stop "leftovers: unlisted hog, next turn quiet"  "" s6 ""
+
 # Mode slow (the default) and rules in the ask hook. Slow ignores other running groups; under strain it asks
 # and leaves a .strong file so an allowed command runs in background mode. Rules never acts.
 mode() { # name, expected (ask|silent), mode, command, FAKE_RUNNING, FAKE_HOT

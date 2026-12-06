@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Cool down lists hogs by CPU use, not only by name: a "Busy now" part with the top 5 processes at 25% CPU or
+  more that no pattern matches, grouped by name, with CPU, memory and PID. System processes, other users'
+  processes and Claude itself are marked and unnumbered, and the skill never offers to stop them; apps are marked
+  as possibly holding unsaved work and are quit the normal way. The leftover report stays by pattern.
 - New setting `mode`, default `slow`: a heavy command runs at low priority without a prompt (macOS
   `taskpolicy -c utility`; Linux `chrt -i 0`, else `nice -n 19`). Under strain you are asked, and an allowed
   command runs in background mode (`taskpolicy -b`). `ask` keeps the 0.2.0 behaviour, `rules` keeps only the rule

@@ -31,7 +31,7 @@ claude plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc
 | Simulators, dev servers and Gradle daemons keep running after Claude is done. | At the end of the turn you see what's still running, once, not every turn. |
 | A Docker or Rust build starts on a Mac that's already throttling or swapping. | You're asked to wait when the machine is hot, loaded or short of memory. |
 | Claude has no idea your machine is fragile. | Every session starts with short rules: one heavy thing at a time, shut down what you started. |
-| "What's heating my Mac?" means digging in Activity Monitor. | Say "cool down": Claude lists the heavy things running and stops only what you pick. |
+| "What's heating my Mac?" means digging in Activity Monitor. | Say "cool down": Claude lists the heavy things running and whatever else is using the most CPU, and stops only what you pick. |
 
 It never blocks anything and never kills anything on its own. Light commands, and heavy ones at a quiet moment,
 run without a prompt.
@@ -203,7 +203,15 @@ Restart Claude Code after a change.
 
 Run `/dont-fry-my-pc:cooldown`, or ask Claude to "cool down" or "shut everything down". Claude runs a read-only
 status script that prints the strain state and each heavy thing running (label, group, PIDs), shows you the list,
-and asks which to stop. It stops only what you pick, the gentle way first: `xcrun simctl shutdown all`,
+and asks which to stop.
+
+The list also has a "Busy now" part: whatever else uses 25% of a core or more right now, whatever its name (an
+indexer, a stuck `node`, a language server, an app), top 5, with CPU, memory and PID. A process and its children of
+the same name are one line (`Google Chrome (app, may hold unsaved work): 65% CPU, 3.0 GB, PID 800 (12 processes)`).
+System processes, anything owned by root or another user, and Claude itself are shown with `-` instead of a
+number, and Claude never offers to stop them. For an app, Claude says it may hold unsaved work and quits it the
+normal way (`osascript -e 'quit app "..."'`), so it can ask you to save. On Linux `ps` gives the CPU use averaged
+over the process's whole life, so a long-running process that only just got busy may not show. It stops only what you pick, the gentle way first: `xcrun simctl shutdown all`,
 `adb emu kill`, `./gradlew --stop`, or `kill -INT` (like Ctrl-C) for builds and dev servers, then `kill -TERM` if
 that does not work. It warns before stopping a build in progress, and never uses `kill -9` unless you ask.
 
@@ -251,7 +259,8 @@ plugin's stored settings and data. If you made a `~/.claude/dont-fry-my-pc/patte
 The plugin is a few bash scripts. They make no network requests and send nothing anywhere. They read:
 
 - the hook input Claude Code passes them: the Bash command Claude is about to run, and the session id;
-- process command lines, through `pgrep -f`, only to check whether each pattern matches;
+- process command lines, through `pgrep -f` and `ps`, to check whether each pattern matches and, for the cool-down
+  status, which processes use the most CPU and memory;
 - `pmset -g therm`, `sysctl vm.loadavg` and `sysctl kern.memorystatus_vm_pressure_level` on macOS, and
   `/proc/loadavg` and `/proc/meminfo` on Linux, plus the CPU core count from `getconf`;
 - `patterns.conf` (yours if present) and `rules.md`.
@@ -273,8 +282,10 @@ of your Claude Code session like any other hook or command output.
   needs 2.1.292 or later. Checked with 2.1.332.
 - Linux has no temperature check; only load and memory count as strain. The Linux checks have been tested
   against fake `/proc` files, not on a real Linux machine.
-- Matching is by pattern. A custom script that builds under another name is not caught; add it to
-  `patterns.conf`. `flutter run` is not watched, as its platform can't be told from the command.
+- Asking and the leftover report match by pattern. A custom script that builds under another name is not caught
+  there; add it to `patterns.conf`. Only the cool-down status also lists hogs by CPU use. The leftover report
+  stays by pattern: a command sent to the background with `&` or `nohup`, or a daemon, loses its link to Claude
+  once its shell exits, so an unlisted hog can't be told apart from an app you are using. `flutter run` is not watched, as its platform can't be told from the command.
 - Only Bash commands that Claude runs are checked. Builds you start yourself, or that an IDE starts, are seen
   only as running processes.
 - Checks use `pgrep`, `pmset` and `sysctl` only, so they never wake a service (no `simctl` calls). A missing tool

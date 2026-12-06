@@ -42,7 +42,7 @@ One step per session, one commit per step, in this order.
 | 4 | Worker caps at half the cores, per tool, through each tool's own flag or environment variable. Setting: half, quarter, all. | heat, since fewer cores work | done (setting `core_budget`) |
 | 5 | One heavy job at a time across Claude sessions: the second one asks. Also look at asking before a subagent starts while the machine is under strain. | many Claudes at once | done (setting `ask_when_busy`) |
 | 6 | Rules rewrite. Core: tests for changed files only; checks scoped to changed packages; no watch mode; big merges in batches, lockfile regenerated once at the end, no full typecheck between batches; targeted search over wide scans. Mobile becomes an optional set, off by default. | all four, at the source | done (`rule_sets` default `core`) |
-| 7 | Find hogs by CPU use, not by name, in the leftover report and the cooldown skill. | watchers, indexers, unknown tools | not started |
+| 7 | Find hogs by CPU use, not by name, in the leftover report and the cooldown skill. | watchers, indexers, unknown tools | done (cooldown only; leftover report unchanged, see below) |
 | 8 | README leads with any dev work on a weak machine; changelog; version 0.3.0; fresh-install test as done for 0.2.0. | release | not started |
 
 ## Spike findings (step 1, measured 2026-12-06)
@@ -74,6 +74,16 @@ Measured on a 4 P + 4 E core MacBook Air, macOS 27, Claude Code 2.1.332. Linux p
   (SubagentStart cannot block).
 - **Worker caps:** `MAKEFLAGS=-j3` from the environment is honoured by make; `UV_THREADPOOL_SIZE` does not change
   `os.availableParallelism()`. Each tool's flag still needs checking (step 4).
+
+## Step 7 decision: hogs by CPU in the leftover report (2026-12-06)
+
+Not added. Measured on macOS: a command Claude runs with `run_in_background` stays a child of the `claude`
+process, but anything sent to the background inside a command (`&`, `nohup`) or a self-daemonizing tool is
+reparented to PID 1 as soon as its shell exits (a test `sleep` started with `&` showed ppid 1 right away). Linux
+does the same (init or a subreaper). So ancestry only finds what Claude Code already tracks itself, and misses the
+orphans that are the real leftovers. Without it an unlisted hog can't be told from an app the user is using, and
+Linux `ps` gives only a lifetime CPU average, so "stayed busy" needs state across turns. Either way the report
+would fire turn after turn. Hogs by CPU are shown only on demand, in the cool-down status.
 
 ## Known limits and risks
 
