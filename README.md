@@ -80,6 +80,17 @@ Three hooks and one skill:
   changes.
 - **Cool down** (skill, `/dont-fry-my-pc:cooldown`). See [Cool down](#cool-down).
 
+**Slow mode** (the default, setting `mode`). A heavy command runs at low priority, with no prompt: on macOS
+through `taskpolicy -c utility`, on Linux through `chrt -i 0` (runs only when the CPU is otherwise idle), or
+`nice -n 19` where `chrt` is missing; with neither, unchanged. Child processes inherit it. It keeps your other
+apps responsive and costs nothing when the machine is otherwise idle, but by itself it does not cool the machine:
+the same work still runs on the same cores. Only when the machine is already under strain are you asked, and if
+you allow the command it runs in background mode (`taskpolicy -b`, efficiency cores only), which is 4 to 8 times
+slower. In this mode the ask for "another heavy group is running" is off. It works through Claude Code's
+session env file, which is not a documented interface: if a Claude Code update breaks it, you get one notice per
+session saying heavy commands run at normal priority. Set `mode` to `ask` for the 0.2.0 behaviour, or `rules`
+for the rule block only.
+
 Strain means any of:
 
 - macOS throttling: `pmset -g therm` reports a CPU speed limit below 100, or a recorded thermal or performance
@@ -138,7 +149,8 @@ claude --plugin-dir /path/to/dont-fry-my-pc
 | --- | --- | --- |
 | `rule_block` | `true` | Give Claude the rule block at session start. |
 | `rule_sets` | `core,mobile` | Rule sets in the block: `core`, `mobile`, `strict`. Unknown names are ignored. |
-| `ask_prompt` | `true` | Ask before a heavy command while another heavy group runs or the machine is under strain. |
+| `mode` | `slow` | `slow`: heavy commands run at low priority, ask only under strain (see [Slow mode](#what-it-does)). `ask`: ask before a heavy command while another heavy group runs or the machine is under strain, as in 0.2.0. `rules`: rule block only. |
+| `ask_prompt` | `true` | Replaced by `mode`. `false` counts as `mode` `rules` while `mode` is not set. |
 | `leftover_report` | `true` | Report heavy processes still running at the end of a turn. |
 | `strain_load_per_core` | `1.0` | Strain when the 1-minute load average is at or above this many per core. |
 | `strain_mem_level` | `2` | macOS: strain at or above this memory pressure level (1 normal, 2 warn, 4 critical). |
@@ -257,12 +269,13 @@ leaves your settings and `patterns.conf` alone.
 **Does it kill anything?** Never on its own. The leftover report only tells you. The cool-down skill stops only
 what you pick, the gentle way first.
 
-**Does it slow Claude down?** Barely. Before each Bash command it runs a few `grep`s over a short pattern list.
-Only a heavy command adds a `pgrep` per watched process and a few `sysctl` reads.
+**Does it slow Claude down?** Barely. Before each Bash command it matches the command against a short pattern
+list, about 1 to 2 ms inside the command's shell. Only a heavy command adds a few `sysctl` reads (and in mode `ask`
+a `pgrep` per watched process).
 
 **What happens with `claude -p` or in CI, where nobody can answer the prompt?** Claude Code treats the "ask" as a
-denial. Claude sees the reason, doesn't run the command, and tells you. Turn the prompt off with `ask_prompt=false`
-if you want those runs to go through.
+denial. Claude sees the reason, doesn't run the command, and tells you. Set `mode` to `rules` if you want those runs to go
+through.
 
 **Why did it ask before `echo` or a commit message mentioning a build?** It shouldn't: parts of a command that start
 with `echo`, `printf`, `grep`, `rg`, `git` and a few others are skipped. If you still see a false ask,

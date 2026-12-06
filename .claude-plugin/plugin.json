@@ -37,10 +37,16 @@
       "description": "Comma-separated rule sets in the rule block: core, mobile, strict.",
       "default": "core,mobile"
     },
+    "mode": {
+      "type": "string",
+      "title": "Heavy command mode",
+      "description": "slow: heavy commands run at low priority, ask only under strain. ask: ask before a heavy command while another heavy group runs or under strain (0.2.0). rules: rule block only.",
+      "default": "slow"
+    },
     "ask_prompt": {
       "type": "boolean",
-      "title": "Ask before heavy commands",
-      "description": "Ask before a heavy command while another heavy group runs or the machine is under strain.",
+      "title": "Ask before heavy commands (old)",
+      "description": "Replaced by mode. Off counts as mode rules while mode is unset.",
       "default": true
     },
     "leftover_report": {

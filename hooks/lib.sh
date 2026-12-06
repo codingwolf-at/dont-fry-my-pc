@@ -14,6 +14,11 @@ case "${CLAUDE_PLUGIN_OPTION_STRAIN_MEM_AVAIL_PCT:-x}" in *[!0-9]*) ;; *) STRAIN
 # off <value>: a switch is off only when set to false/0/off/no; unset or anything else is on.
 off() { case "$1" in false | False | FALSE | 0 | off | no) return 0 ;; *) return 1 ;; esac; }
 procfs="${DFMP_PROCFS:-/proc}" # the test points this at fake files
+# mode: slow (default), ask or rules. 0.2.0's ask_prompt=false means rules while mode is unset.
+case "$CLAUDE_PLUGIN_OPTION_MODE" in
+  slow | ask | rules) mode="$CLAUDE_PLUGIN_OPTION_MODE" ;;
+  *) mode=slow && off "$CLAUDE_PLUGIN_OPTION_ASK_PROMPT" && mode=rules ;;
+esac
 
 conf="$HOME/.claude/dont-fry-my-pc/patterns.conf"
 # shellcheck disable=SC2154 # $here is set by the caller
@@ -65,3 +70,11 @@ join() { paste -sd, - | sed 's/,/, /g'; }
 
 # Escape text for a JSON string: labels and groups come from a file the user can edit.
 json_str() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+# state <name> <hook input>: path of this session's state file <name> in the plugin data folder.
+# session_id is a UUID; keep only filename-safe characters. No id: one shared file.
+state() {
+  local sid
+  sid="$(printf '%s' "$2" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)"
+  printf '%s/%s-%s' "${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/dont-fry-my-pc}" "$1" "${sid:-shared}"
+}

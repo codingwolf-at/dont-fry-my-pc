@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New setting `mode`, default `slow`: a heavy command runs at low priority without a prompt (macOS
+  `taskpolicy -c utility`; Linux `chrt -i 0`, else `nice -n 19`). Under strain you are asked, and an allowed
+  command runs in background mode (`taskpolicy -b`). `ask` keeps the 0.2.0 behaviour, `rules` keeps only the rule
+  block. Works through Claude Code's session env file; when that stops working you get one notice per session.
+- `ask_prompt` is replaced by `mode`: `ask_prompt=false` still counts as `mode` `rules` while `mode` is not set.
+- Command matching moved into one awk script shared by the ask hook and the low-priority code.
+
 ## 0.2.0
 
 Covers any heavy dev work on macOS and Linux, not only iOS and Android.

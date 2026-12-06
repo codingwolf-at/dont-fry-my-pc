@@ -37,6 +37,7 @@ export PATH="$stub:$PATH" HOME="$stub" DFMP_PROCFS="$stub/no-proc" # HOME: ignor
 export CLAUDE_PLUGIN_DATA="$stub/data" TMPDIR="$stub" # leftovers state stays in the stub
 # shellcheck disable=SC2046 # one variable name per word
 unset $(env | sed -n 's/^\(CLAUDE_PLUGIN_OPTION_[A-Za-z0-9_]*\)=.*/\1/p') # settings: defaults unless a check sets one
+export CLAUDE_PLUGIN_OPTION_MODE=ask # the 0.2.0 checks; modes slow and rules are checked further down
 
 emu="qemu-system-aarch64 -avd Pixel_8"
 gradle="java -cp gradle-launcher.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.5"
@@ -149,8 +150,9 @@ strain "threshold: mem level 4"         ""                                   FAK
 strain "threshold: bad mem level"       "memory pressure"                    FAKE_MEM=2 CLAUDE_PLUGIN_OPTION_STRAIN_MEM_LEVEL=2.5
 strain "threshold: Linux mem 3%"        ""                                   FAKE_NOTOOLS=1 DFMP_PROCFS="$lin/mem" CLAUDE_PLUGIN_OPTION_STRAIN_MEM_AVAIL_PCT=3
 strain "threshold: bad Linux mem"       "memory pressure: 5% available"      FAKE_NOTOOLS=1 DFMP_PROCFS="$lin/mem" CLAUDE_PLUGIN_OPTION_STRAIN_MEM_AVAIL_PCT=-1
-strain "ask_prompt off"                 ""                                   FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_ASK_PROMPT=false
-strain "ask_prompt junk stays on"       "thermal or performance throttling"  FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_ASK_PROMPT=maybe
+strain "ask_prompt off, mode unset"     ""                                   FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_MODE= CLAUDE_PLUGIN_OPTION_ASK_PROMPT=false
+strain "ask_prompt off, mode ask wins"  "thermal or performance throttling"  FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_ASK_PROMPT=false
+strain "ask_prompt junk stays on"       "thermal or performance throttling"  FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_MODE= CLAUDE_PLUGIN_OPTION_ASK_PROMPT=maybe
 stop "leftover_report on (default)"     "Metro/Expo dev server"                 s4 "$metro"
 CLAUDE_PLUGIN_OPTION_LEFTOVER_REPORT=false stop "leftover_report off" "" s5 "$metro"
 
@@ -191,5 +193,106 @@ $gradle
 $sim
 $metro"
 cool "cooldown: build marked"    "1. xcodebuild (group ios, build in progress): PIDs 101"  FAKE_RUNNING="$xcb"
+
+# Mode slow (the default) and rules in the ask hook. Slow ignores other running groups; under strain it asks
+# and leaves a .strong file so an allowed command runs in background mode. Rules never acts.
+mode() { # name, expected (ask|silent), mode, command, FAKE_RUNNING, FAKE_HOT
+  local out got=silent
+  out="$(printf '{"session_id":"m1","tool_input":{"command":"%s"}}' "$4" |
+    CLAUDE_PLUGIN_OPTION_MODE="$3" FAKE_RUNNING="$5" FAKE_HOT="$6" "$root/hooks/heavy-check.sh")"
+  case "$out" in *'"permissionDecision":"ask"'*) got=ask ;; esac
+  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected $2, got $got: $out"; fail=1; fi
+}
+strong="$CLAUDE_PLUGIN_DATA/throttle-m1.strong"
+mode "slow: other group running, no ask"  silent slow  "npx expo run:ios"  "$emu" ""
+[ ! -e "$strong" ] && echo "ok   slow: no strain, no .strong" || { echo "FAIL slow: .strong without strain"; fail=1; }
+mode "slow: strain asks"                  ask    slow  "npx expo run:ios"  ""     1
+[ -e "$strong" ] && echo "ok   slow: strain leaves .strong" || { echo "FAIL slow: no .strong under strain"; fail=1; }
+mode "slow: light command under strain"   silent slow  "ls"                ""     1
+[ -e "$strong" ] && echo "ok   slow: light command keeps .strong" || { echo "FAIL slow: light command dropped .strong"; fail=1; }
+mode "slow: strain gone"                  silent slow  "npx expo run:ios"  ""     ""
+[ ! -e "$strong" ] && echo "ok   slow: .strong removed" || { echo "FAIL slow: .strong left"; fail=1; }
+mode "unknown mode is slow"               silent fast  "npx expo run:ios"  "$emu" ""
+mode "rules: never asks"                  silent rules "npx expo run:ios"  "$emu" 1
+
+# throttle.sh: the env file line at session start, and telling the user once when the route is broken.
+envf="$stub/envfile" st="$CLAUDE_PLUGIN_DATA/throttle-t1"
+thr() { printf '{"session_id":"%s"}' "${2:-t1}" | CLAUDE_PLUGIN_OPTION_MODE=slow "$root/hooks/throttle.sh" "$1" 2>&1; }
+out="$(CLAUDE_ENV_FILE="$envf" thr start; CLAUDE_ENV_FILE="$envf" thr start)"
+[ -z "$out" ] && [ "$(grep -c 'clamp.sh' "$envf")" = 1 ] && echo "ok   throttle: one env file line" || { echo "FAIL throttle start: $out: $(cat "$envf")"; fail=1; }
+out="$(printf '{"session_id":"t2"}' | CLAUDE_ENV_FILE="$stub/envfile-ask" CLAUDE_PLUGIN_OPTION_MODE=ask "$root/hooks/throttle.sh" start)"
+[ -z "$out" ] && [ ! -e "$stub/envfile-ask" ] && echo "ok   throttle: mode ask writes nothing" || { echo "FAIL throttle ask: $out"; fail=1; }
+out="$(unset CLAUDE_ENV_FILE; thr start t3; thr check t3)"
+case "$out" in *'"systemMessage":"dont-fry-my-pc: Claude Code gave the plugin no env file, so heavy commands run at normal priority.'*'}') echo "ok   throttle: no env file, told once" ;; *) echo "FAIL throttle no env file: $out"; fail=1 ;; esac
+[ "$(printf '%s\n' "$out" | grep -c systemMessage)" = 1 ] || { echo "FAIL throttle told twice: $out"; fail=1; }
+out="$(thr check)"
+case "$out" in *'low priority is not being applied'*) echo "ok   throttle: no .ok, told" ;; *) echo "FAIL throttle check: $out"; fail=1 ;; esac
+rm -f "$st.told"
+
+# clamp.sh and clamp-run.sh in a real shell, the way Claude Code runs a Bash command: the env file text, then
+# eval '<command>' < /dev/null && pwd -P >| <cwd file>. Fake taskpolicy, chrt and nice log and run the rest.
+printf '%s\n' '#!/bin/sh' 't="${0##*/}"' \
+  'if [ "$t" = taskpolicy ] && [ "$1" = -b ]; then a="$1"; shift; else a="$1 $2"; shift 2; fi' \
+  '[ -n "$FAKE_FAIL" ] && exit 1' '[ "$3" = : ] || echo "$t $a" >>"$FAKE_LOG"' 'exec "$@"' >"$stub/fake"
+printf '#!/bin/sh\necho "cargo $*"\n' >"$stub/cargo"
+chmod +x "$stub/fake" "$stub/cargo"
+kit() { # name, tools: a PATH folder holding only these fakes and awk, cat, cargo
+  local d="$stub/kit-$1" t
+  mkdir -p "$d" && ln -s "$(command -v awk)" "$(command -v cat)" "$stub/cargo" "$d/"
+  shift
+  for t; do ln -s "$stub/fake" "$d/$t"; done
+}
+kit mac taskpolicy && kit linux chrt nice && kit nice nice && kit none
+mkdir -p "$stub/work/sub"
+clamp() { # name, shell, kit, command, expected log ("" = not clamped, "*" = any), expected output, expected exit code
+  local log="$stub/log" cwdf="$stub/cwd" out code err q got
+  rm -f "$log" "$cwdf"
+  q="$(printf '%s' "$4" | sed "s/'/'\"'\"'/g")"
+  out="$(cd "$stub/work" && PATH="$stub/kit-$3" FAKE_LOG="$log" "$2" -c "true && $(cat "$envf")
+: && eval '$q' < /dev/null && pwd -P >| $cwdf" 2>"$stub/err")"
+  code=$?
+  err="$(cat "$stub/err")"
+  got="$(cat "$log" 2>/dev/null)"
+  if [ -n "$err" ]; then echo "FAIL $1 ($2): stderr: $err"; fail=1
+  elif [ "$5" != "*" ] && [ "$got" != "$5" ]; then echo "FAIL $1 ($2): expected '${5:-not clamped}', got '$got'"; fail=1
+  elif [ "$out" != "$6" ] || [ "$code" != "${7:-0}" ]; then echo "FAIL $1 ($2): output '$out' exit $code"; fail=1
+  else echo "ok   $1 ($2)"; fi
+}
+for sh in "$(command -v bash)" "$(command -v zsh)"; do
+  [ -n "$sh" ] || continue # zsh only where installed
+  clamp "light command untouched"       "$sh" mac   "echo hi"                                "" "hi"
+  clamp "heavy: utility"                "$sh" mac   "cargo build"                            "taskpolicy -c utility" "cargo build"
+  clamp "exit code kept"                "$sh" mac   "cargo build; exit 7"                    "taskpolicy -c utility" "cargo build" 7
+  clamp "cd then heavy"                 "$sh" mac   "cd sub && cargo build"                  "taskpolicy -c utility" "cargo build"
+  [ "$(cat "$stub/cwd")" = "$(cd "$stub/work/sub" && pwd -P)" ] && echo "ok   cd then heavy: working directory kept ($sh)" || { echo "FAIL cd then heavy ($sh): cwd $(cat "$stub/cwd")"; fail=1; }
+  clamp "quotes and pipe"               "$sh" mac   "cargo build --features 'a b' | cat"     "taskpolicy -c utility" "cargo build --features a b"
+  clamp "env assignment"                "$sh" mac   "CI=1 cargo test"                        "taskpolicy -c utility" "cargo test"
+  clamp "subshell"                      "$sh" mac   "(cargo check)"                          "taskpolicy -c utility" "cargo check"
+  clamp "background run"                "$sh" mac   "cargo run & wait"                       "taskpolicy -c utility" "cargo run"
+  clamp "heredoc"                       "$sh" mac   "cat <<'X'
+cargo build
+X"                                                                                           "*" "cargo build"
+  clamp "echo mentioning heavy"         "$sh" mac   "echo cargo build"                       "" "cargo build"
+  clamp "git message mentioning heavy"  "$sh" mac   "git commit -m 'cargo build' 2>/dev/null; echo done" "" "done"
+  : >"$st.strong"
+  clamp "under strain: background"      "$sh" mac   "cargo build"                            "taskpolicy -b" "cargo build"
+  rm -f "$st.strong"
+  clamp "Linux: chrt"                   "$sh" linux "cargo build"                            "chrt -i 0" "cargo build"
+  clamp "no chrt: nice"                 "$sh" nice  "cargo build"                            "nice -n 19" "cargo build"
+  clamp "no tool: unchanged"            "$sh" none  "cargo build; exit 3"                    "" "cargo build" 3
+  FAKE_FAIL=1 clamp "tool fails: unchanged" "$sh" mac "cargo build"                          "" "cargo build"
+done
+[ -e "$st.ok" ] && echo "ok   clamp: .ok written" || { echo "FAIL clamp: no .ok"; fail=1; }
+out="$(printf '{"session_id":"t1"}' | CLAUDE_PLUGIN_OPTION_MODE=slow "$root/hooks/throttle.sh" check)"
+[ -z "$out" ] && echo "ok   throttle: .ok, silent" || { echo "FAIL throttle check with .ok: $out"; fail=1; }
+# No execution string (a script, not -c): nothing done. Plugin gone mid-session: the command still runs.
+rm -f "$st.ok"
+printf '%s\ncargo build\n' "$(cat "$envf")" >"$stub/script.sh"
+out="$(PATH="$stub/kit-mac" FAKE_LOG="$stub/log" "$BASH" "$stub/script.sh" 2>&1)"
+[ "$out" = "cargo build" ] && [ ! -e "$st.ok" ] && echo "ok   no execution string: untouched" || { echo "FAIL no execution string: $out"; fail=1; }
+sed "s|$root/hooks|$stub/gone|g" "$envf" >"$stub/envfile-gone"
+out="$(PATH="$stub/kit-mac" FAKE_LOG="$stub/log" "$BASH" -c "$(cat "$stub/envfile-gone")
+cargo build" 2>&1)"
+[ "$out" = "cargo build" ] && echo "ok   plugin gone: command runs" || { echo "FAIL plugin gone: $out"; fail=1; }
 
 exit $fail

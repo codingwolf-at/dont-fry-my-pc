@@ -8,10 +8,8 @@ off "$CLAUDE_PLUGIN_OPTION_LEFTOVER_REPORT" && { cat >/dev/null; exit 0; }
 input="$(cat)"
 
 left="$(running)"
-# session_id is a UUID; keep only filename-safe characters. No id: one shared state file.
-sid="$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)"
-dir="${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/dont-fry-my-pc}"
-state="$dir/leftovers-${sid:-shared}"
+state="$(state leftovers "$input")"
+dir="${state%/*}"
 if [ -z "$left" ]; then rm -f "$state" 2>/dev/null; exit 0; fi
 [ "$left" = "$(cat "$state" 2>/dev/null)" ] && exit 0
 { mkdir -p "$dir" && printf '%s\n' "$left" >"$state"; } 2>/dev/null

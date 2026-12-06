@@ -36,14 +36,44 @@ One step per session, one commit per step, in this order.
 
 | # | Step | Solves | Status |
 |---|---|---|---|
-| 1 | Spike, report only: can a PreToolUse hook rewrite a Bash command before it runs? What do `nice` and macOS background mode (`taskpolicy -b`) really do on a fanless Air: slowdown, heat, effect on other apps? How do slower commands interact with Claude's command timeouts? | decides how 2 and 4 are built | not started |
-| 2 | Low priority for heavy commands. Silent by default; ask only under strain. Setting for the mode: slow, ask, rules only. | "nothing left for normal usage" | not started |
+| 1 | Spike, report only: can a PreToolUse hook rewrite a Bash command before it runs? What do `nice` and macOS background mode (`taskpolicy -b`) really do on a fanless Air: slowdown, heat, effect on other apps? How do slower commands interact with Claude's command timeouts? | decides how 2 and 4 are built | done |
+| 2 | Low priority for heavy commands. Silent by default; ask only under strain. Setting for the mode: slow, ask, rules only. | "nothing left for normal usage" | done (setting `mode`) |
 | 3 | Wider heavy list in `patterns.conf`: test runners, typecheck, lint, bundlers, monorepo task runners, package installs. | tests, whole-repo checks | not started |
 | 4 | Worker caps at half the cores, per tool, through each tool's own flag or environment variable. Setting: half, quarter, all. | heat, since fewer cores work | not started |
 | 5 | One heavy job at a time across Claude sessions: the second one asks. Also look at asking before a subagent starts while the machine is under strain. | many Claudes at once | not started |
 | 6 | Rules rewrite. Core: tests for changed files only; checks scoped to changed packages; no watch mode; big merges in batches, lockfile regenerated once at the end, no full typecheck between batches; targeted search over wide scans. Mobile becomes an optional set, off by default. | all four, at the source | not started |
 | 7 | Find hogs by CPU use, not by name, in the leftover report and the cooldown skill. | watchers, indexers, unknown tools | not started |
 | 8 | README leads with any dev work on a weak machine; changelog; version 0.3.0; fresh-install test as done for 0.2.0. | release | not started |
+
+## Spike findings (step 1, measured 2026-12-06)
+
+Measured on a 4 P + 4 E core MacBook Air, macOS 27, Claude Code 2.1.332. Linux points are from documentation only.
+
+- **Rewriting the command in PreToolUse (`updatedInput`) does not work for us.** Permission rules are checked
+  against the rewritten command, so a user's allow rules stop matching: every heavy command prompts, or the hook
+  must return `allow` and bypass the user's permissions. A hook that prints invalid JSON fails open.
+- **Working route: the session env file.** A SessionStart hook gets `CLAUDE_ENV_FILE`; Claude Code puts that
+  file's text into the shell string of every Bash command, before the command, for foreground and background
+  runs and for subagents' commands. The shell string looks like
+  `source <snapshot> ... && <env file text>\n: && ... && eval '<command>' < /dev/null && pwd -P >| <cwd file>`,
+  run with `zsh -c` or `bash -c`; the shell sees it as `$ZSH_EXECUTION_STRING` or `$BASH_EXECUTION_STRING`.
+  Code there can re-run the same string under a priority tool with `exec` (same PID, so Claude's timeout and stop
+  still reach it; exit code kept; the working directory is recorded as usual). Undocumented: may break in an
+  update. Step 2 detects a break and tells the user.
+- **Priority tools on macOS:** `nice -n 10` barely helps. `taskpolicy -c utility` keeps other apps fully
+  responsive at no cost in run time, but does not cut heat when nothing else runs. `taskpolicy -b` (or
+  `-c background`) runs on efficiency cores only: 3.7x slower for one worker, 8x for eight; should cut heat
+  (no sensor readable without sudo). All are inherited by children. `-c` applies only at process start; `-b` and
+  `renice` can be applied to a running process with `-p`.
+- **Linux (docs only):** `chrt -i 0` (SCHED_IDLE, runs only when the CPU is otherwise idle), `nice -n 19`,
+  `ionice -c 3`; a hard cap needs `systemd-run --user --scope -p CPUQuota=...` with a delegated cpu controller.
+- **Timeouts:** Bash default 120 s (`BASH_DEFAULT_TIMEOUT_MS`), max 600 s. On timeout a foreground command is
+  moved to the background, not killed, so a slowed command is not lost, but Claude gets a background notice
+  instead of output.
+- **Subagents:** a PreToolUse hook with matcher `Agent` fires before a subagent starts and can ask or deny
+  (SubagentStart cannot block).
+- **Worker caps:** `MAKEFLAGS=-j3` from the environment is honoured by make; `UV_THREADPOOL_SIZE` does not change
+  `os.availableParallelism()`. Each tool's flag still needs checking (step 4).
 
 ## Known limits and risks
 
