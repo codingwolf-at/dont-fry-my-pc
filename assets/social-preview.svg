@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="dont-fry-my-pc: Claude Code, without the overheating laptop">
+  <rect width="1280" height="640" fill="#1e1f24"/>
+  <g font-family="Menlo, ui-monospace, SFMono-Regular, Consolas, monospace">
+    <text x="96" y="220" font-size="80" font-weight="bold" fill="#f2f3f5" letter-spacing="-1">dont-fry-my-pc</text>
+    <text x="96" y="282" font-size="34" fill="#a9adb7" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">Claude Code, without the overheating laptop</text>
+    <text x="96" y="400" font-size="28" fill="#8b8f99">$ jest cart --maxWorkers=4</text>
+    <text x="96" y="448" font-size="28" fill="#e5c07b">dont-fry-my-pc: already running: Build.</text>
+    <text x="96" y="496" font-size="28" fill="#e5c07b">Wait for it to finish, or allow this to run both.</text>
+  </g>
+</svg>
