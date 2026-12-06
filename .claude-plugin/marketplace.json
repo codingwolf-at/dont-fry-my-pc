@@ -1,0 +1,5 @@
+{
+  "name": "dont-fry-my-pc",
+  "owner": { "name": "Atul Tameshwari" },
+  "plugins": [{ "name": "dont-fry-my-pc", "source": "./" }]
+}

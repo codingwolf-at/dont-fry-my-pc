@@ -1,0 +1,5 @@
+{
+  "name": "dont-fry-my-pc",
+  "version": "0.1.0",
+  "description": "Keeps Claude from overloading a hot or low-power Mac: one simulator, emulator or native build at a time, a heat check before builds, and a report of leftover heavy processes."
+}
