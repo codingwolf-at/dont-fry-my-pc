@@ -10,10 +10,8 @@
 </p>
 
 <p align="center">
-  <img src="assets/hero.svg" width="860" alt="Before pnpm --filter cart test, dont-fry-my-pc asks because a build is already busy on the machine. The user picks no and asks Claude to wait for the build. At the end of the turn the plugin reports that a Vite dev server is still running.">
+  <img src="assets/demo.gif" width="860" alt="Recording of a real Claude Code session. Asked to run the cart tests while a build is busy, Claude tries jest cart --maxWorkers=4 and dont-fry-my-pc asks first: already running: Build. The user picks No and says the build has just finished; Claude runs the tests, which pass. At the end of the turn the plugin reports that a Vite dev server is still running.">
 </p>
-
-<!-- DEMO GIF: the owner will add a recording here (the ask prompt, then the leftover report). -->
 
 On a fanless MacBook Air, an older Intel Mac or an 8–16 GB laptop, Claude Code can make the machine unusable:
 

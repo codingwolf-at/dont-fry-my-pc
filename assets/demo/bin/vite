@@ -1,0 +1,7 @@
+#!/bin/bash
+# Fake vite for the demo recording. `vite build` keeps one core busy for DEMO_BUILD_SECONDS (a "busy build"
+# for the plugin), anything else idles like a dev server until cleanup.sh stops it.
+case "$1" in
+  build) end=$((SECONDS + ${DEMO_BUILD_SECONDS:-15})); while [ "$SECONDS" -lt "$end" ]; do :; done ;;
+  *) sleep 900 ;;
+esac

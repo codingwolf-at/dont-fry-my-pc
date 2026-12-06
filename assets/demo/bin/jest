@@ -1,0 +1,14 @@
+#!/bin/bash
+# Fake jest for the demo recording: prints a passing run of the cart tests and exits. Runs nothing.
+sleep 1
+cat <<'OUT'
+ PASS  src/cart.test.js
+  cart
+    ✓ adds an item (3 ms)
+    ✓ sums the total (1 ms)
+    ✓ applies a discount code (1 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+Time:        0.84 s
+OUT
