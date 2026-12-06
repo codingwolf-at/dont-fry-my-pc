@@ -1,16 +1,48 @@
-# dont-fry-my-pc
+<h1 align="center">dont-fry-my-pc</h1>
 
-A Claude Code plugin that keeps Claude from overloading a hot or low-power machine during dev work.
+<p align="center"><b>Claude Code asks before it melts your laptop.</b></p>
+
+<p align="center">
+  <a href="https://github.com/codingwolf-at/dont-fry-my-pc/actions/workflows/test.yml"><img src="https://github.com/codingwolf-at/dont-fry-my-pc/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey" alt="Platform: macOS and Linux">
+  <img src="https://img.shields.io/badge/Claude%20Code-plugin-d97757" alt="Claude Code plugin">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <img src="assets/hero.svg" width="860" alt="Before npx expo run:ios, dont-fry-my-pc asks because an Android emulator and a Gradle daemon are already running. At the end of the turn it reports that the iOS Simulator and Metro are still running.">
+</p>
 
 <!-- DEMO GIF: the owner will add a recording here (the ask prompt, then the leftover report). -->
 
 Claude Code is happy to start an iOS build while an Android emulator is still up, leave a dev server and a
 Gradle daemon running after it is done, and kick off a Docker build on a laptop that is already throttling. On a
-fanless MacBook Air, an older Intel Mac or an 8–16 GB laptop, that means heat, swapping and a slow machine. This
-plugin is for people on that kind of hardware. It works on macOS and Linux; Windows is not supported.
+fanless MacBook Air, an older Intel Mac or an 8–16 GB laptop, that means heat, swapping and a slow machine.
 
-It never blocks anything and never kills anything on its own. It tells Claude the rules, asks you before a heavy
-command at a bad moment, and tells you what is still running.
+```bash
+claude plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc
+```
+
+## Without and with
+
+| Without the plugin | With it |
+| --- | --- |
+| Claude starts an iOS build while the Android emulator and Gradle are still up. | You're asked first, with what's running named, and decide. |
+| Simulators, dev servers and Gradle daemons keep running after Claude is done. | At the end of the turn you see what's still running, once, not every turn. |
+| A Docker or Rust build starts on a Mac that's already throttling or swapping. | You're asked to wait when the machine is hot, loaded or short of memory. |
+| Claude has no idea your machine is fragile. | Every session starts with short rules: one heavy thing at a time, shut down what you started. |
+| "What's heating my Mac?" means digging in Activity Monitor. | Say "cool down": Claude lists the heavy things running and stops only what you pick. |
+
+It never blocks anything and never kills anything on its own. Light commands, and heavy ones at a quiet moment,
+run without a prompt.
+
+## Who it's for
+
+- Fanless MacBook Airs, older Intel Macs and 8–16 GB laptops.
+- Mobile developers juggling the iOS Simulator, the Android emulator, Gradle and Metro.
+- Anyone who has heard their fan spin up because Claude ran two builds at once.
+
+It works on macOS and Linux. Windows is not supported.
 
 ## What it does
 
@@ -219,6 +251,29 @@ bash test/run.sh
 
 It fakes `pgrep`, `pmset`, `sysctl`, `getconf` and `/proc`, so it needs no simulator, emulator or real load, and
 leaves your settings and `patterns.conf` alone.
+
+## FAQ
+
+**Does it kill anything?** Never on its own. The leftover report only tells you. The cool-down skill stops only
+what you pick, the gentle way first.
+
+**Does it slow Claude down?** Barely. Before each Bash command it runs a few `grep`s over a short pattern list.
+Only a heavy command adds a `pgrep` per watched process and a few `sysctl` reads.
+
+**What happens with `claude -p` or in CI, where nobody can answer the prompt?** Claude Code treats the "ask" as a
+denial. Claude sees the reason, doesn't run the command, and tells you. Turn the prompt off with `ask_prompt=false`
+if you want those runs to go through.
+
+**Why did it ask before `echo` or a commit message mentioning a build?** It shouldn't: parts of a command that start
+with `echo`, `printf`, `grep`, `rg`, `git` and a few others are skipped. If you still see a false ask,
+[open an issue](https://github.com/codingwolf-at/dont-fry-my-pc/issues/new/choose).
+
+**My build tool isn't caught.** Add it to your own `patterns.conf`; see
+[Change the watched commands](#change-the-watched-commands).
+
+## Contributing
+
+Bug reports and pattern additions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
