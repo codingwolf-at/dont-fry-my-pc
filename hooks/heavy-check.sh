@@ -20,7 +20,10 @@ fi
 
 reason=""
 [ -n "$busy" ] && reason="dont-fry-my-pc: already running: $(echo "$busy" | join). $next"
-why="$(strain)" && reason="${reason:+$reason }dont-fry-my-pc: the machine is under strain ($why). Consider waiting before this $group command."
+if why="$(strain)"; then
+  if [ -n "$reason" ]; then reason="$reason The"; else reason="dont-fry-my-pc: the"; fi # prefix once
+  reason="$reason machine is under strain ($why). Consider waiting before this $group command."
+fi
 if [ "$mode" = slow ]; then
   strong="$(state throttle "$input").strong"
   if [ -n "$reason" ]; then

@@ -154,7 +154,7 @@ At the end of a turn, if heavy things are still running (anything in [patterns.c
 and watchers included), you see one line:
 
 ```
-dont-fry-my-pc: still running: Vite dev server, Test runner. Shut down what you no longer need.
+dont-fry-my-pc: still running: Test runner, Vite dev server. Shut down what you no longer need.
 ```
 
 It kills nothing. It reports a list once per session and stays quiet while that list stays the same, so a dev
@@ -251,6 +251,18 @@ To run it from a local clone without installing:
 ```bash
 claude --plugin-dir /path/to/dont-fry-my-pc
 ```
+
+To upgrade, refresh the marketplace, then update the plugin:
+
+```bash
+claude plugin marketplace update dont-fry-my-pc
+```
+
+```bash
+claude plugin update dont-fry-my-pc@dont-fry-my-pc
+```
+
+Restart Claude Code after upgrading.
 
 Upgrading from 0.2.0: the default mode is now `slow`, and the mobile rules are opt-in. See
 [CHANGELOG.md](CHANGELOG.md).

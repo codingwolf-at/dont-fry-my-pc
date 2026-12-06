@@ -25,7 +25,8 @@ Most contributions are a line in [patterns.conf](patterns.conf). See
 
 The hooks are plain bash with no build step. They must run on macOS's bash 3.2 and on Linux.
 
-- Keep them cheap: `pgrep`, `sysctl`, `pmset` and `/proc` only. Never call `simctl`, `adb` or `docker`, which can
+- Keep them cheap: `pgrep`, `ps`, `sysctl`, `pmset`, `getconf` and `/proc` to read the machine's state, and
+  `taskpolicy`, `chrt` or `nice` to lower a command's priority. Never call `simctl`, `adb` or `docker`, which can
   wake a service.
 - Never block a command and never kill a process from a hook.
 
@@ -48,5 +49,5 @@ claude --plugin-dir /path/to/dont-fry-my-pc
 ## Good first issues
 
 - Windows support (PowerShell hooks, or WSL notes).
-- More build tools in `patterns.conf`, such as Bazel, Flutter with an explicit platform, or Unity.
+- More build tools in `patterns.conf`, such as Flutter with an explicit platform, or Unity.
 - A temperature check on Linux.

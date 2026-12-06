@@ -437,6 +437,13 @@ CLAUDE_PLUGIN_OPTION_ASK_WHEN_BUSY=false mode "ask: ask_when_busy off"  silent a
 mode "ask: idle watcher still asks (0.2.0)"                          ask    ask  "npm test"         "$watch" ""
 out="$(printf '{"tool_input":{"command":"npm test"}}' | FAKE_PS="101 1 80.0 $jest" CLAUDE_PLUGIN_OPTION_MODE=slow "$root/hooks/heavy-check.sh")"
 case "$out" in *"already running: Test runner. Wait for it to finish, or allow this to run both."*) echo "ok   slow: busy reason names the job" ;; *) echo "FAIL slow busy reason: $out"; fail=1 ;; esac
+# Busy and under strain: one reason, both causes, the prefix once (modes slow and ask).
+for m in slow ask; do
+  out="$(printf '{"tool_input":{"command":"npm test"}}' | FAKE_PS="101 1 80.0 $jest" FAKE_RUNNING="$jest" FAKE_HOT=1 CLAUDE_PLUGIN_OPTION_MODE=$m "$root/hooks/heavy-check.sh")"
+  case "$out" in *"dont-fry-my-pc: already running: Test runner. "*" The machine is under strain (thermal or performance throttling). Consider waiting before this test command."*)
+    if [ "$(printf '%s' "$out" | grep -o 'dont-fry-my-pc:' | wc -l | tr -d ' ')" = 1 ]; then echo "ok   $m: busy and strain, prefix once"; else echo "FAIL $m: prefix repeated: $out"; fail=1; fi ;;
+    *) echo "FAIL $m busy and strain reason: $out"; fail=1 ;; esac
+done
 
 # Subagent hook: asks under strain in modes slow and ask, silent otherwise.
 agent() { # name, expected (ask|silent), mode, FAKE_HOT
