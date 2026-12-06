@@ -47,7 +47,8 @@ It never kills anything on its own and never refuses a command itself: it only a
   Android apps.
 - People who run several Claude sessions or subagents at once.
 
-It works on macOS and Linux. Windows is not supported.
+It works on macOS and Linux. Native Windows is not supported. WSL should work, since it is Linux, but nobody
+has tested it: reports are welcome.
 
 ## What it does
 
@@ -400,8 +401,8 @@ becomes part of your Claude Code session like any other hook or command output.
 
 Requirements:
 
-- macOS or Linux, with `bash` at `/bin/bash`, `/bin/sh`, `awk`, `ps`, `pgrep` and `getconf`. Windows is not
-  supported.
+- macOS or Linux, with `bash` at `/bin/bash`, `/bin/sh`, `awk`, `ps`, `pgrep` and `getconf`. Native Windows is
+  not supported; WSL should work but is untested.
 - Low priority uses `taskpolicy` on macOS (built in) and `chrt` or `nice` on Linux, and needs Claude Code to run
   Bash commands in zsh or bash.
 - `jq` lets the ask hook read the exact command from the hook input. Recent macOS versions include it at
