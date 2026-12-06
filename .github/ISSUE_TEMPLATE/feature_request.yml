@@ -1,0 +1,28 @@
+name: Feature request
+description: A tool the plugin should know about, or something it should do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What strains your machine
+      description: What Claude ran or left running, and what happened to the machine. Include the command, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: What the plugin should do
+      description: A new line in `patterns.conf`, a new rule, a setting, or something else. For a tool it should recognise, give the command and the name its process shows in `ps`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and chip
+      placeholder: macOS 15.5 on Apple M1, Ubuntu 24.04 on Intel Core i5
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do today
+      description: A workaround you use, for example your own `~/.claude/dont-fry-my-pc/patterns.conf`. Leave empty if none.
