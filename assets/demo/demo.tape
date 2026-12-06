@@ -23,7 +23,6 @@ Enter
 Sleep 9s
 Show
 
-Sleep 1s
 Type "run the cart tests"
 Sleep 500ms
 Enter
