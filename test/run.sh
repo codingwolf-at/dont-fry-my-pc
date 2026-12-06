@@ -35,6 +35,7 @@ chmod +x "$stub"/*
 # DFMP_PROCFS: no fake /proc, so the macOS paths run; the Linux checks below point it at fake files.
 export PATH="$stub:$PATH" HOME="$stub" DFMP_PROCFS="$stub/no-proc" # HOME: ignore any user patterns override
 export CLAUDE_PLUGIN_DATA="$stub/data" TMPDIR="$stub" # leftovers state stays in the stub
+# shellcheck disable=SC2046 # one variable name per word
 unset $(env | sed -n 's/^\(CLAUDE_PLUGIN_OPTION_[A-Za-z0-9_]*\)=.*/\1/p') # settings: defaults unless a check sets one
 
 emu="qemu-system-aarch64 -avd Pixel_8"

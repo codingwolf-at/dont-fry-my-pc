@@ -1,7 +1,29 @@
 {
   "name": "dont-fry-my-pc",
-  "version": "0.1.0",
-  "description": "Keeps Claude from overloading a hot or low-power Mac: one simulator, emulator or native build at a time, a heat check before builds, and a report of leftover heavy processes.",
+  "version": "0.2.0",
+  "description": "Keeps Claude Code from overloading a hot or low-power machine on macOS and Linux: rules for one heavy job at a time, an ask before a heavy command while another runs or the machine is under strain, a report of heavy processes left running, and a cool-down skill.",
+  "author": {
+    "name": "Atul Tameshwari",
+    "url": "https://github.com/codingwolf-at"
+  },
+  "homepage": "https://github.com/codingwolf-at/dont-fry-my-pc",
+  "repository": "https://github.com/codingwolf-at/dont-fry-my-pc",
+  "license": "MIT",
+  "keywords": [
+    "performance",
+    "thermal",
+    "overheating",
+    "memory",
+    "laptop",
+    "hooks",
+    "simulator",
+    "emulator",
+    "docker",
+    "builds"
+  ],
+  "network": {
+    "hosts": []
+  },
   "userConfig": {
     "rule_block": {
       "type": "boolean",

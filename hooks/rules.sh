@@ -1,6 +1,7 @@
 #!/bin/bash
 # SessionStart: print rules.md with only the rule sets picked in rule_sets ("## <set>" sections).
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=hooks/lib.sh
 . "$here/lib.sh"
 off "$CLAUDE_PLUGIN_OPTION_RULE_BLOCK" && exit 0
 # Any separator works ("core mobile", "core, mobile"); unknown names are ignored.

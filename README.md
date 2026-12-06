@@ -1,78 +1,208 @@
 # dont-fry-my-pc
 
-A Claude Code plugin for Macs that overheat or run short on memory: fanless MacBook Airs, older Intel Macs,
-8–16 GB laptops doing mobile work.
+A Claude Code plugin that keeps Claude from overloading a hot or low-power machine during dev work.
 
-- **Rules at session start.** Claude gets a short rule block every session: one heavy thing at a time, batch
-  device checks, shut down what it started, incremental builds, lint once at the end. See [rules.md](rules.md).
-- **Ask before a second heavy process.** Before Claude runs an iOS command while an Android emulator, Gradle
-  daemon or Kotlin daemon is up (or an Android command while an iOS Simulator or `xcodebuild` is up), you get a
-  permission prompt. It also asks when `pmset` reports throttling. It never blocks on its own.
-- **Leftover report.** At the end of each turn it lists simulators, emulators, Gradle/Kotlin daemons and
-  Metro/Expo servers that are still running. It kills nothing, and it stays quiet until that list changes, so
-  a dev server you keep running on purpose is reported once per session, not after every turn.
+<!-- DEMO GIF: the owner will add a recording here (the ask prompt, then the leftover report). -->
+
+Claude Code is happy to start an iOS build while an Android emulator is still up, leave a dev server and a
+Gradle daemon running after it is done, and kick off a Docker build on a laptop that is already throttling. On a
+fanless MacBook Air, an older Intel Mac or an 8–16 GB laptop, that means heat, swapping and a slow machine. This
+plugin is for people on that kind of hardware. It works on macOS and Linux; Windows is not supported.
+
+It never blocks anything and never kills anything on its own. It tells Claude the rules, asks you before a heavy
+command at a bad moment, and tells you what is still running.
+
+## What it does
+
+Three hooks and one skill:
+
+- **Rules at session start** (SessionStart hook). Claude gets a short rule block every session: one heavy thing
+  at a time, shut down what it started, incremental builds, say so before a long build. The text is in
+  [rules.md](rules.md), in three sets: `core` (any project), `mobile` (simulators, emulators, Gradle, Metro) and
+  `strict` (no parallel subagents or wide scans, lint once at the end). `core` and `mobile` are on by default.
+- **Ask before a heavy command** (PreToolUse hook on Bash). When Claude is about to run a heavy command, such as
+  an iOS or Android build, `docker build`, `cargo build` or a Playwright run, you get a permission prompt if
+  something heavy of another group is already running, or if the machine is under strain. For example, before
+  `npx expo run:ios` while an Android emulator and a Gradle daemon are up, the prompt gives this reason:
+
+  ```
+  dont-fry-my-pc: already running: Android emulator, Gradle daemon. Shut it down first, or allow this to run both.
+  ```
+
+  Under strain it adds a line such as:
+
+  ```
+  dont-fry-my-pc: the machine is under strain (high CPU load: 9.10 on 8 cores). Consider waiting before this ios command.
+  ```
+
+  You allow or deny it as with any permission prompt. Light commands and heavy commands at a quiet moment run
+  without a prompt.
+- **Leftover report** (Stop hook). At the end of a turn, if heavy processes are still running, you see one line:
+
+  ```
+  dont-fry-my-pc: still running: iOS Simulator, Metro/Expo dev server. Shut down what you no longer need.
+  ```
+
+  It kills nothing. It reports a list once per session and stays quiet while that list stays the same, so a dev
+  server you keep running on purpose is mentioned once, not after every turn. It reports again when the list
+  changes.
+- **Cool down** (skill, `/dont-fry-my-pc:cooldown`). See [Cool down](#cool-down).
+
+Strain means any of:
+
+- macOS throttling: `pmset -g therm` reports a CPU speed limit below 100, or a recorded thermal or performance
+  warning level.
+- A 1-minute load average at or above the number of CPU cores (times `strain_load_per_core`).
+- Memory pressure: on macOS, the kernel's memory pressure level at "warn" or worse; on Linux, less than 10% of
+  memory available (`MemAvailable` in `/proc/meminfo`).
+
+Watched commands and processes are grouped: `ios`, `android`, `docker`, `rust`, `browser`, plus Metro/Expo dev
+servers, which are only listed in the leftover report. A command waits for heavy things of other groups, and for
+builds in progress of its own group, so a second iOS build while `xcodebuild` runs also asks, but an iOS build
+with only the iOS Simulator booted does not. The full list is in [patterns.conf](patterns.conf).
 
 ## Install
 
-At the prompt of a Claude Code terminal session:
-
-```
-/plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc
-```
-
-Answer `y` to add the marketplace, then pick a scope. From a shell:
+From a shell:
 
 ```bash
 claude plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc
 ```
 
-In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace
-with `codingwolf-at/dont-fry-my-pc`, then Add plugin.
+This adds the marketplace and installs the plugin for your user. Or in two steps:
 
-While the repository is private, the install works only for people who can read it on GitHub and whose machine
-already holds a git credential for github.com (an SSH key, or `gh auth login` then `gh auth setup-git`).
+```bash
+claude plugin marketplace add codingwolf-at/dont-fry-my-pc
+```
 
-To run it from a local clone instead:
+```bash
+claude plugin install dont-fry-my-pc@dont-fry-my-pc
+```
+
+Inside a Claude Code terminal session:
+
+```
+/plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc
+```
+
+It shows the plugin's details, where you pick a scope (user, project or local).
+
+Claude Code asks for the settings below when the plugin is enabled; the defaults are fine to start with. Restart
+Claude Code after installing.
+
+Desktop app (Code tab): a user-scope install from the shell command above also applies to local sessions in the
+desktop app. The app also has a plugin browser (the + next to the prompt box, then Plugins); it may not offer a
+way to add this marketplace there, so the shell command is the reliable route.
+
+To run it from a local clone without installing:
 
 ```bash
 claude --plugin-dir /path/to/dont-fry-my-pc
 ```
-
-## Cool down
-
-Run `/dont-fry-my-pc:cooldown`, or ask Claude to "cool down" or "shut everything down". Claude shows the strain
-state and each heavy thing running (label, group, PIDs), asks which to stop, and stops only what you pick, the
-gentle way first (`xcrun simctl shutdown all`, `adb emu kill`, `./gradlew --stop`, Ctrl-C for builds and dev
-servers). It warns before stopping a build in progress, and never force-kills unless you ask.
-
-## Change the watched commands
-
-Copy [patterns.conf](patterns.conf) to `~/.claude/dont-fry-my-pc/patterns.conf` and edit it; your copy replaces
-the default. Things are grouped (`ios`, `android`, `docker`, `rust`, `browser`, or your own name), and each line is
-one of:
-
-- `cmd <group> <regex>`: a Bash command that starts something heavy.
-- `proc <group> <label> = <regex>`: something heavy that may be running, matched like `pgrep -f`.
-- `job <group> <label> = <regex>`: like `proc`, but a build in progress, so it also holds back its own group.
-
-Before a `cmd` runs you are asked if a `proc` or `job` of another group is running, or a `job` of its own group.
-Group `-` is only listed in the end-of-turn report. Regexes are extended (`grep -E`).
 
 ## Settings
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `rule_block` | `true` | Give Claude the rule block at session start. |
-| `rule_sets` | `core,mobile` | Rule sets in the block: `core` (any project), `mobile` (simulators, emulators, Gradle, Metro), `strict` (no parallel subagents or wide scans, lint once at the end). |
+| `rule_sets` | `core,mobile` | Rule sets in the block: `core`, `mobile`, `strict`. Unknown names are ignored. |
 | `ask_prompt` | `true` | Ask before a heavy command while another heavy group runs or the machine is under strain. |
 | `leftover_report` | `true` | Report heavy processes still running at the end of a turn. |
 | `strain_load_per_core` | `1.0` | Strain when the 1-minute load average is at or above this many per core. |
 | `strain_mem_level` | `2` | macOS: strain at or above this memory pressure level (1 normal, 2 warn, 4 critical). |
 | `strain_mem_avail_pct` | `10` | Linux: strain when available memory is below this percent of total. |
 
-Change them in `/config` (one row per setting), at install with `--config`, for example
-`claude plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc --config rule_sets=core,strict`, or with
-`claude plugin configure dont-fry-my-pc@dont-fry-my-pc`. A threshold that is not a plain number keeps its default.
+A switch is off only when set to `false`, `0`, `off` or `no`. A threshold that is not a plain non-negative number
+keeps its default.
+
+Ways to change them:
+
+- In a session: `/plugin configure dont-fry-my-pc`, or `/config`, which has one row per setting.
+- At install: `--config`, repeated per setting, for example
+  `claude plugin install dont-fry-my-pc --marketplace codingwolf-at/dont-fry-my-pc --config rule_sets=core,strict`.
+- From a shell after install: `claude plugin configure dont-fry-my-pc@dont-fry-my-pc` lists the current values;
+  to save, pass JSON on stdin:
+
+  ```bash
+  echo '{"rule_sets":"core,strict"}' | claude plugin configure dont-fry-my-pc@dont-fry-my-pc --values-stdin
+  ```
+
+Restart Claude Code after a change.
+
+## Cool down
+
+Run `/dont-fry-my-pc:cooldown`, or ask Claude to "cool down" or "shut everything down". Claude runs a read-only
+status script that prints the strain state and each heavy thing running (label, group, PIDs), shows you the list,
+and asks which to stop. It stops only what you pick, the gentle way first: `xcrun simctl shutdown all`,
+`adb emu kill`, `./gradlew --stop`, or `kill -INT` (like Ctrl-C) for builds and dev servers, then `kill -TERM` if
+that does not work. It warns before stopping a build in progress, and never uses `kill -9` unless you ask.
+
+You can run the status script yourself:
+
+```bash
+bash skills/cooldown/status.sh
+```
+
+## Change the watched commands
+
+Copy [patterns.conf](patterns.conf) to `~/.claude/dont-fry-my-pc/patterns.conf` and edit it; your copy replaces
+the default entirely. Each line is one of:
+
+- `cmd <group> <regex>`: a Bash command that starts something heavy.
+- `proc <group> <label> = <regex>`: something heavy that may be running, matched against full process command
+  lines like `pgrep -f`.
+- `job <group> <label> = <regex>`: like `proc`, but a build in progress, so it also holds back its own group.
+
+Groups are the defaults (`ios`, `android`, `docker`, `rust`, `browser`) or any name you choose. Before a `cmd`
+runs you are asked if a `proc` or `job` of another group is running, or a `job` of its own group. Group `-` is
+only listed in the leftover report. Regexes are extended (`grep -E`). Lines starting with `#` are ignored.
+
+## Uninstall
+
+```bash
+claude plugin uninstall dont-fry-my-pc@dont-fry-my-pc
+```
+
+```bash
+claude plugin marketplace remove dont-fry-my-pc
+```
+
+Removing the marketplace also uninstalls plugins installed from it. Uninstalling from the last scope deletes the
+plugin's stored settings and data. If you made a `~/.claude/dont-fry-my-pc/patterns.conf`, delete it by hand.
+
+## Privacy
+
+The plugin is a few bash scripts. They make no network requests and send nothing anywhere. They read:
+
+- the hook input Claude Code passes them: the Bash command Claude is about to run, and the session id;
+- process command lines, through `pgrep -f`, only to check whether each pattern matches;
+- `pmset -g therm`, `sysctl vm.loadavg` and `sysctl kern.memorystatus_vm_pressure_level` on macOS, and
+  `/proc/loadavg` and `/proc/meminfo` on Linux, plus the CPU core count from `getconf`;
+- `patterns.conf` (yours if present) and `rules.md`.
+
+They write one small file per session in the plugin's data folder (or `$TMPDIR` if Claude Code does not provide
+one) holding the labels from the last leftover report, so the report is not repeated. Files older than a week
+are deleted.
+
+What they print (the rule block, the prompt reason, the leftover report, the status script output) becomes part
+of your Claude Code session like any other hook or command output.
+
+## Requirements and limits
+
+- macOS or Linux, with `bash` at `/bin/bash` and `pgrep`. Windows is not supported.
+- `jq` lets the ask hook read the exact command from the hook input. Recent macOS versions include it at
+  `/usr/bin/jq`; on Linux install it from your package manager. Without it the hook matches the raw hook input,
+  which works for the default patterns but can also match text outside the command.
+- A Claude Code version with plugin settings (`userConfig`). The one-step `claude plugin install ... --marketplace`
+  needs 2.1.292 or later. Checked with 2.1.332.
+- Linux has no temperature check; only load and memory count as strain. The Linux checks have been tested
+  against fake `/proc` files, not on a real Linux machine.
+- Matching is by pattern. A custom script that builds under another name is not caught; add it to
+  `patterns.conf`. `flutter run` is not watched, as its platform can't be told from the command.
+- Only Bash commands that Claude runs are checked. Builds you start yourself, or that an IDE starts, are seen
+  only as running processes.
+- Checks use `pgrep`, `pmset` and `sysctl` only, so they never wake a service (no `simctl` calls). A missing tool
+  or file counts as no strain.
 
 ## Test
 
@@ -80,12 +210,9 @@ Change them in `/config` (one row per setting), at install with `--config`, for 
 bash test/run.sh
 ```
 
-## Limits
+It fakes `pgrep`, `pmset`, `sysctl`, `getconf` and `/proc`, so it needs no simulator, emulator or real load, and
+leaves your settings and `patterns.conf` alone.
 
-- Strain means throttling reported by `pmset` (macOS), a 1-minute load average at or above the core count, or
-  memory pressure (macOS pressure level "warn" or worse; on Linux under 10% of memory available). Linux has no
-  temperature check, and the Linux checks have only run against fake `/proc` files.
-- Command matching is by pattern. A custom script that builds iOS under another name is not caught; add it to
-  `patterns.conf`. `flutter run` is not watched, as its platform can't be told from the command.
-- Needs `jq` to read the command exactly (built into macOS 15 and later); without it the hook matches the raw
-  hook input.
+## License
+
+MIT. See [LICENSE](LICENSE).

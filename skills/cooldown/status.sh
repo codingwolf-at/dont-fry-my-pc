@@ -2,6 +2,7 @@
 # For /dont-fry-my-pc:cooldown: print the strain state and each heavy thing running now,
 # with its group and PIDs, from the same patterns.conf the hooks use. Stops nothing.
 here="$(cd "$(dirname "$0")/../../hooks" && pwd)"
+# shellcheck source=hooks/lib.sh
 . "$here/lib.sh"
 
 if why="$(strain)"; then echo "Strain: $why"; else echo "Strain: none, the machine is fine"; fi

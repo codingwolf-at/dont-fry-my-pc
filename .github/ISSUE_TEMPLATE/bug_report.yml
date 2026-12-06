@@ -1,0 +1,51 @@
+name: Bug report
+description: Something the plugin did, or did not do, that it should not have.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Include the Bash command Claude ran, if it is about the ask prompt.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and version
+      placeholder: macOS 15.5, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: chip
+    attributes:
+      label: Chip
+      placeholder: Apple M1, Intel Core i5, AMD Ryzen 7
+    validations:
+      required: true
+  - type: input
+    id: claude
+    attributes:
+      label: Claude Code version
+      description: Output of `claude --version`, and whether you use the terminal or the desktop app.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Status script output
+      description: While the problem is happening, run `bash skills/cooldown/status.sh` in a clone of this repository and paste the output. Or run `/dont-fry-my-pc:cooldown` in Claude Code and paste the status it shows.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: therm
+    attributes:
+      label: pmset -g therm (macOS only)
+      description: On macOS, run `pmset -g therm` and paste the output. Leave empty on Linux.
+      render: text
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings and patterns
+      description: Any settings you changed from the defaults, and whether you use your own `~/.claude/dont-fry-my-pc/patterns.conf`.

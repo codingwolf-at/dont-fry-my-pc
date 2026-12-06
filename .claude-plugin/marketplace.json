@@ -1,5 +1,21 @@
 {
   "name": "dont-fry-my-pc",
-  "owner": { "name": "Atul Tameshwari" },
-  "plugins": [{ "name": "dont-fry-my-pc", "source": "./" }]
+  "owner": {
+    "name": "Atul Tameshwari",
+    "url": "https://github.com/codingwolf-at"
+  },
+  "description": "Marketplace for dont-fry-my-pc, a Claude Code plugin that keeps heavy dev work from overloading a hot or low-power machine.",
+  "plugins": [
+    {
+      "name": "dont-fry-my-pc",
+      "source": "./",
+      "description": "Keeps Claude Code from overloading a hot or low-power machine on macOS and Linux: rules for one heavy job at a time, an ask before a heavy command while another runs or the machine is under strain, a report of heavy processes left running, and a cool-down skill.",
+      "category": "productivity",
+      "tags": [
+        "performance",
+        "thermal",
+        "hooks"
+      ]
+    }
+  ]
 }

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared checks for dont-fry-my-pc hooks. The caller sets $here to the hooks directory.
 # pgrep only: cheap, and never starts a service (simctl would wake CoreSimulator).
 
@@ -15,11 +16,13 @@ off() { case "$1" in false | False | FALSE | 0 | off | no) return 0 ;; *) return
 procfs="${DFMP_PROCFS:-/proc}" # the test points this at fake files
 
 conf="$HOME/.claude/dont-fry-my-pc/patterns.conf"
+# shellcheck disable=SC2154 # $here is set by the caller
 [ -f "$conf" ] || conf="$here/../patterns.conf"
 
 # running [group]: labels of running things from $conf, one per line.
 # With a group: what a command of that group should wait for (other groups' proc and job
 # lines, its own job lines). Without: everything, for the leftover report.
+# shellcheck disable=SC2120 # the group argument is optional
 running() {
   local kind g rest
   while read -r kind g rest; do

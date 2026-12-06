@@ -2,6 +2,7 @@
 # PreToolUse(Bash): before a heavy command, ask the user if another heavy group is still
 # running or the machine is under strain. Never denies; silent otherwise.
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=hooks/lib.sh
 . "$here/lib.sh"
 off "$CLAUDE_PLUGIN_OPTION_ASK_PROMPT" && { cat >/dev/null; exit 0; } # drain stdin: no broken pipe for the caller
 
