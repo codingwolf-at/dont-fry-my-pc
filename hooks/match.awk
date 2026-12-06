@@ -1,8 +1,9 @@
 # Is a shell command heavy? Prints the group of the first `cmd` line in patterns.conf that matches a part
 # of the command and succeeds; fails when none matches. The command text is in ENVIRON["DFMP_CMD"].
 # Arguments: patterns.conf, and a fallback file used when the first does not exist.
-# Parts that only print or search text (echo, grep, git, ...) or only set up the shell (., source, [) are
-# skipped, so `git commit -m "fix run:ios"` or `grep xcodebuild` are not heavy.
+# Parts that only print, list or search text (echo, cat, ls, grep, git, ...) or only set up the shell (., source,
+# [, cd) are skipped, so `git commit -m "fix run:ios"` or `grep xcodebuild` are not heavy. So are help and version
+# calls: a part with a word -h, --help or --version.
 # Claude Code's Bash shell runs the command as `eval '<command>' < /dev/null`; when that shape is found, only
 # the command itself is matched, not the shell setup around it.
 # shortcut: splits on ; & | and newlines without parsing quotes, so a quoted separator can split a part wrongly.
@@ -27,7 +28,7 @@ function unquote(s, out, c, i, n, q) {
 }
 
 BEGIN {
-  n = split("echo printf grep egrep fgrep rg git gh man which . source [ test", a, " ")
+  n = split("echo printf cat head tail less ls wc type grep egrep fgrep rg git gh man which command . source [ test cd", a, " ")
   for (i = 1; i <= n; i++) skip[a[i]] = 1
   n = split("if then else elif do while until time ! { ( eval", a, " ")
   for (i = 1; i <= n; i++) kw[a[i]] = 1
@@ -55,7 +56,7 @@ BEGIN {
     if (nw == 0) continue
     for (i = 1; i < nw; i++) { x = w[i]; sub(/^['"]+/, "", x); if (!(x in kw) && x !~ /^[A-Za-z_][A-Za-z0-9_]*=/) break }
     x = w[i]; sub(/^[({'"]+/, "", x); sub(/.*\//, "", x)
-    if (x in skip) continue
+    if (x in skip || part[j] ~ /(^| )(-h|--help|--version)( |$)/) continue
     for (i = 1; i <= k; i++) if (part[j] ~ re[i]) { print grp[i]; exit 0 }
   }
   exit 1

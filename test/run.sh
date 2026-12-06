@@ -82,6 +82,163 @@ check "grep for xcodebuild"               silent "grep -rn xcodebuild ios/"     
 check "echo then ios build"               ask    "echo go && npx expo run:ios"   "$emu"    ""
 check "env var before ios build"          ask    "CI=1 npx expo run:ios"         "$emu"    ""
 
+# General dev work in the default patterns.conf. Each line: expected group ("-" = light) and the command.
+# Run with every awk found here (macOS awk; mawk, gawk or busybox where installed: CI's Ubuntu awk is mawk).
+awks="awk" && for a in mawk gawk; do command -v $a >/dev/null && awks="$awks $a"; done
+command -v busybox >/dev/null && awks="$awks busybox_awk" && busybox_awk() { busybox awk "$@"; }
+while read -r want c; do
+  [ -n "$want" ] || continue
+  for a in $awks; do
+    got="$(DFMP_CMD="$c" "$a" -f "$root/hooks/match.awk" "$root/patterns.conf")" || got=-
+    [ "$got" = "$want" ] && echo "ok   match ($a): $c: $want" || { echo "FAIL match ($a): $c: expected $want, got $got"; fail=1; }
+  done
+done <<'EOF'
+test    npm test
+test    yarn test
+test    pnpm test
+test    bun test
+test    npm run test:unit
+test    npm run test-e2e
+test    npx jest
+test    pnpm exec vitest run
+test    vitest
+test    ./node_modules/.bin/jest
+test    (npx jest)
+test    CI=1 npm test
+test    pytest -x tests/
+test    python -m pytest
+test    uv run pytest
+test    go test ./...
+test    dotnet test
+test    bundle exec rspec
+test    php artisan test
+test    python manage.py test
+test    composer test
+test    node --test
+test    ctest --output-on-failure
+check   npx tsc --noEmit
+check   tsc -p .
+check   eslint .
+check   npm run typecheck
+check   pnpm lint
+check   yarn lint:fix
+check   mypy src
+check   ruff check .
+check   go vet ./...
+check   golangci-lint run
+check   rubocop
+check   phpstan analyse
+build   npm run build
+build   yarn build
+build   next build
+build   vite build
+build   webpack --mode production
+build   go build ./...
+build   mvn package
+build   ./mvnw verify
+build   gradle build
+build   make
+build   make -j4 all
+build   cmake --build build
+build   bazel build //...
+build   dotnet build
+build   turbo run build
+build   nx run web:build
+build   pnpm -r build
+build   pnpm --filter web dev
+build   yarn workspaces foreach -A run build
+build   npm run build -ws
+test    turbo test --filter=web
+test    nx affected -t test
+test    lerna run test
+check   nx run-many -t lint
+install npm ci
+install npm install
+install npm i -D vitest
+install pnpm install
+install yarn install
+install yarn
+install bun install
+install pip install -r requirements.txt
+install python3 -m pip install foo
+install uv sync
+install poetry install
+install bundle install
+install bundle
+install composer install
+install go mod download
+install dotnet restore
+rust    cargo test
+browser npx playwright test
+-       npm test --help
+-       npx jest -h
+-       npm run
+-       tsc --version
+-       go version
+-       make -n
+-       (make -n all)
+-       pip --version
+-       docker ps
+-       cat jest.config.js
+-       ls node_modules/.bin/jest
+-       git commit -m "fix jest"
+-       command -v tsc
+-       cd web
+-       npm run i18n:extract
+-       npm info react
+-       cmake -S . -B build
+-       ./gradlew --stop
+-       yarn iosx
+EOF
+
+# Running-process lines for general dev work, the way the leftover report lists them (fake pgrep, grep -E).
+# Editor helpers (tsserver, ESLint server, eslint_d, dmypy, pyright-langserver) and the plugin's own scripts are
+# not listed; neither is Claude's shell wrapping a command, nor a daemon that idles (turbo daemon, Nx daemon).
+while IFS='|' read -r want p; do
+  [ -n "$p" ] || continue
+  # shellcheck source=hooks/lib.sh
+  got="$(here="$root/hooks" && . "$root/hooks/lib.sh" && FAKE_RUNNING="$p" running | paste -sd, -)"
+  [ "$got" = "$want" ] && echo "ok   running: $p: ${want:-nothing}" || { echo "FAIL running: $p: expected '$want', got '$got'"; fail=1; }
+done <<'EOF'
+Test runner|node /app/node_modules/.bin/jest --ci
+Test runner|node /app/node_modules/.bin/jest --watch
+Test runner|node /app/node_modules/.bin/vitest
+Test runner|/usr/bin/python3 /app/.venv/bin/pytest -x
+Test runner|python3 -m pytest
+Test runner|go test ./...
+Typecheck or lint|node /app/node_modules/.bin/tsc --watch
+Typecheck or lint|node /app/node_modules/.bin/eslint .
+Typecheck or lint|/app/.venv/bin/mypy src
+Build|node /app/node_modules/.bin/webpack --mode production
+Build|node /app/node_modules/vite/bin/vite.js build
+Build|/usr/bin/make -j4
+Build|/usr/bin/java -cp /opt/maven/boot/plexus-classworlds-2.7.0.jar org.codehaus.plexus.classworlds.launcher.Launcher package
+Build|/x/node_modules/turbo-darwin-arm64/bin/turbo run build
+Vite dev server|node /app/node_modules/.bin/vite --port 5173
+Next.js server|next-server (v14.2.3)
+webpack dev server|node /app/node_modules/.bin/webpack serve
+Dev script|npm run dev
+Dev script|node /opt/homebrew/bin/pnpm dev
+Framework dev server|python manage.py runserver
+File watcher|node /app/node_modules/.bin/nodemon src/index.js
+File watcher|node --watch src/index.js
+|node /app/node_modules/typescript/lib/tsserver.js --serverMode partialSemantic
+|/x/Code Helper (Plugin) /x/.vscode/extensions/dbaeumer.vscode-eslint-3.0.10/server/out/eslintServer.js --node-ipc
+|/Users/x/.local/bin/eslint_d start
+|/usr/bin/python3 -m mypy.dmypy start
+|pyright-langserver --stdio
+|/bin/bash /x/dont-fry-my-pc/hooks/heavy-check.sh
+|/bin/zsh -c source /x/snap.sh && eval 'npx tsc --noEmit' < /dev/null && pwd -P >| /tmp/c
+|/x/node_modules/turbo-darwin-arm64/bin/turbo daemon
+|node /app/node_modules/nx/src/daemon/server/start.js
+EOF
+jest="node /app/node_modules/.bin/jest --ci"
+vite="node /app/node_modules/.bin/vite"
+check "second test run while one runs"    ask    "npx vitest run"                "$jest"   ""
+check "build while a test run runs"       ask    "npm run build"                 "$jest"   ""
+check "test run, only a dev server"       silent "npm test"                      "$vite"   ""
+check "light command, test run running"   silent "ls src"                        "$jest"   ""
+
 # Strain signals: each alone asks and names itself; quiet and missing tools stay silent.
 strain() { # name, expected reason text ("" = silent), env assignments...
   local name="$1" want="$2" out err

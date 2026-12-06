@@ -99,8 +99,12 @@ Strain means any of:
 - Memory pressure: on macOS, the kernel's memory pressure level at "warn" or worse; on Linux, less than 10% of
   memory available (`MemAvailable` in `/proc/meminfo`).
 
-Watched commands and processes are grouped: `ios`, `android`, `docker`, `rust`, `browser`, plus Metro/Expo dev
-servers, which are only listed in the leftover report. A command waits for heavy things of other groups, and for
+Watched commands and processes are grouped: `ios`, `android`, `docker`, `rust`, `browser`, and for general dev
+work in any language `install` (npm, pnpm, yarn, pip, uv, bundle, composer, ...), `test` (npm test, jest, vitest,
+pytest, go test, rspec, ...), `check` (tsc, eslint, mypy, ruff, go vet, ...) and `build` (npm run build, next
+build, webpack, go build, mvn, gradle, make, cmake --build, bazel, dotnet build, turbo, nx, lerna, pnpm -r, ...).
+Dev servers and watchers (Metro/Expo, Vite, Next.js, webpack dev server, npm run dev, nodemon, ...) are only
+listed in the leftover report; a test runner or typecheck in watch mode is listed with its group. A command waits for heavy things of other groups, and for
 builds in progress of its own group, so a second iOS build while `xcodebuild` runs also asks, but an iOS build
 with only the iOS Simulator booted does not. The full list is in [patterns.conf](patterns.conf).
 
@@ -205,8 +209,9 @@ runs you are asked if a `proc` or `job` of another group is running, or a `job` 
 only listed in the leftover report. Regexes are extended (`grep -E`). Lines starting with `#` are ignored.
 
 `cmd` regexes skip the parts of a command (split at `;`, `&`, `|` and new lines) that start with `echo`,
-`printf`, `grep`, `egrep`, `fgrep`, `rg`, `git`, `gh`, `man` or `which`, so `git commit -m "fix run:ios"` does not
-ask.
+`printf`, `cat`, `head`, `tail`, `less`, `ls`, `wc`, `type`, `grep`, `egrep`, `fgrep`, `rg`, `git`, `gh`, `man`,
+`which`, `command` or `cd`, so `git commit -m "fix run:ios"` does not ask. Parts with a word `-h`, `--help` or
+`--version` are skipped too.
 
 ## Uninstall
 

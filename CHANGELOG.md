@@ -8,6 +8,11 @@
   block. Works through Claude Code's session env file; when that stops working you get one notice per session.
 - `ask_prompt` is replaced by `mode`: `ask_prompt=false` still counts as `mode` `rules` while `mode` is not set.
 - Command matching moved into one awk script shared by the ask hook and the low-priority code.
+- Wider default `patterns.conf` for general dev work: new groups `install`, `test`, `check` (typecheck and lint)
+  and `build` (bundlers, compilers, monorepo task runners) across JavaScript/TypeScript, Python, Go, JVM, .NET,
+  Ruby, PHP and C/C++; running test runners, typechecks and builds are listed, and dev servers and watchers are
+  listed in the leftover report. Help and version calls and parts starting with `cat`, `ls`, `cd` and similar are
+  no longer matched.
 
 ## 0.2.0
 
