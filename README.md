@@ -97,6 +97,13 @@ command. That is not a documented interface. If a Claude Code update breaks it, 
 dont-fry-my-pc: low priority is not being applied (Claude Code's Bash shell did not run the plugin's env file line), so heavy commands run at normal priority. Set mode to ask to be asked before them instead.
 ```
 
+If you install or enable the plugin while a session is running, its session start steps have not run there, and you
+see this once instead:
+
+```
+dont-fry-my-pc: the plugin was loaded after this session started, so its rules, worker caps and low priority are not active here. Start a new session to get them.
+```
+
 ### 3. Worker caps
 
 Low priority alone does not cool the machine: the same work still runs on the same cores. Fewer workers is what
@@ -191,12 +198,12 @@ Commands and processes are listed in [patterns.conf](patterns.conf), in groups:
   and the `test`/`e2e` scripts of package managers and monorepo runners, and more.
 - `check`: tsc, vue-tsc, svelte-check, eslint, oxlint, biome, prettier, mypy, pyright, ruff, golangci-lint,
   `go vet`, rubocop, phpstan, clang-tidy, and `lint`/`typecheck` scripts.
-- `build`: webpack, rollup, esbuild, vite/next/nuxt/astro builds, mvn, gradle, bazel, make, `cmake --build`,
-  `go build`, `dotnet build`, turbo, nx, lerna, `pnpm -r`/`--filter`, `npm --workspaces`, and `build` scripts.
+- `build`: webpack, rollup, esbuild, vite/next/nuxt/astro/react-router builds, mvn, gradle, bazel, make,
+  `cmake --build`, `go build`, `dotnet build`, turbo, nx, lerna, `pnpm -r`/`--filter`, `npm --workspaces`, and `build` scripts.
 - `ios`, `android`, `docker`, `rust`, `browser`: xcodebuild and simulators, Gradle and emulators, `docker build`
   and `docker compose up`, cargo, Playwright and Cypress.
-- Group `-`: dev servers and watchers (Metro/Expo, Vite, Next.js, webpack dev server, `npm run dev`, nodemon,
-  Django, Flask, Rails, ...), only listed in the leftover report.
+- Group `-`: dev servers and watchers (Metro/Expo, Vite, Next.js, React Router, webpack dev server, `npm run dev`,
+  nodemon, Django, Flask, Rails, ...), only listed in the leftover report.
 
 Parts of a command that only print, list or search text are skipped (see
 [Change the watched commands](#change-the-watched-commands)), so `git commit -m "fix the build"` is not heavy.
@@ -387,8 +394,9 @@ They write:
 - up to two lines appended to Claude Code's session env file at session start (in modes `slow` and `ask`): one
   setting the worker cap variables, one that loads the low-priority script;
 - small state files in the plugin's data folder (or `$TMPDIR/dont-fry-my-pc` if Claude Code does not provide
-  one): per session, the labels from the last leftover report, and empty marker files saying that low priority
-  works and that a broken route was already reported. Files older than a week are deleted.
+  one): per session, the labels from the last leftover report, and empty marker files saying that the session
+  start steps ran, that low priority works and that a broken route was already reported. Files
+  older than a week are deleted.
 - in mode `slow`, when it asks before a heavy command, a background-mode marker in that folder
   (`throttle-<session id>.strong`) holding that command's text, in plain text. The next heavy command that runs
   deletes it: it runs in background mode only if it is that command. A later heavy command from Claude that

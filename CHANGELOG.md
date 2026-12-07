@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.2 (2026-12-07)
+
+### Fixes
+
+- **React Router is watched.** `react-router build` counts as a heavy command and a busy build, and React Router dev
+  servers are in the leftover report and the cool-down list.
+- **Dev scripts started with flags are listed:** `pnpm --filter web dev`, `npm --prefix web run dev`,
+  `yarn workspace web dev`.
+- **Installing the plugin while a session runs** no longer blames Claude Code's shell. The notice now says to start a
+  new session, and an ask mentions background mode only when the command can run in it.
+
 ## 0.3.1 (2026-12-06)
 
 ### Fixes

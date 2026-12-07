@@ -168,6 +168,7 @@ install poetry install
 install bundle install
 install bundle
 install composer install
+build   npx react-router build
 install go mod download
 install dotnet restore
 rust    cargo test
@@ -213,6 +214,7 @@ Typecheck or lint|node /app/node_modules/.bin/eslint .
 Typecheck or lint|/app/.venv/bin/mypy src
 Build|node /app/node_modules/.bin/webpack --mode production
 Build|node /app/node_modules/vite/bin/vite.js build
+Build|node /app/node_modules/.bin/../@react-router/dev/bin.cjs build
 Build|/usr/bin/make -j4
 Build|/usr/bin/java -cp /opt/maven/boot/plexus-classworlds-2.7.0.jar org.codehaus.plexus.classworlds.launcher.Launcher package
 Build|/x/node_modules/turbo-darwin-arm64/bin/turbo run build
@@ -221,12 +223,21 @@ Next.js server|next-server (v14.2.3)
 webpack dev server|node /app/node_modules/.bin/webpack serve
 Dev script|npm run dev
 Dev script|node /opt/homebrew/bin/pnpm dev
+Dev script|node /opt/homebrew/bin/pnpm --filter=web dev
+Dev script|node /opt/homebrew/bin/pnpm --filter live dev
+Dev script|npm --prefix web run dev
+Dev script|node /usr/local/bin/yarn workspace web dev
+Framework dev server|node /app/node_modules/.bin/../@react-router/dev/bin.cjs dev --port 3000
+Framework dev server|node /app/node_modules/.bin/react-router dev
 Framework dev server|python manage.py runserver
 File watcher|node /app/node_modules/.bin/nodemon src/index.js
 File watcher|node --watch src/index.js
 |node /app/node_modules/typescript/lib/tsserver.js --serverMode partialSemantic
 |/x/Code Helper (Plugin) /x/.vscode/extensions/dbaeumer.vscode-eslint-3.0.10/server/out/eslintServer.js --node-ipc
 |/Users/x/.local/bin/eslint_d start
+|node /opt/homebrew/bin/pnpm --filter=web add dev
+|node /opt/homebrew/bin/pnpm add -D watch
+|node /app/node_modules/.bin/../@react-router/dev/bin.cjs typegen
 |/usr/bin/python3 -m mypy.dmypy start
 |pyright-langserver --stdio
 |/bin/bash /x/dont-fry-my-pc/hooks/heavy-check.sh
@@ -403,6 +414,21 @@ mode() { # name, expected (ask|silent), mode, command, FAKE_RUNNING, FAKE_HOT
   if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected $2, got $got: $out"; fail=1; fi
 }
 strong="$CLAUDE_PLUGIN_DATA/throttle-m1.strong"
+# The plugin loaded mid-session (no .started), or a route reported broken: the ask promises no background mode.
+bgask() { printf '{"session_id":"m1","tool_input":{"command":"npm test"}}' | CLAUDE_PLUGIN_OPTION_MODE=slow FAKE_HOT=1 "$root/hooks/heavy-check.sh"; }
+nobg() { # name
+  local out
+  out="$(bgask)"
+  case "$out" in *"background mode"*) echo "FAIL $1: $out"; fail=1 ;;
+    *'"permissionDecision":"ask"'*) [ ! -e "$strong" ] && echo "ok   $1" || { echo "FAIL $1: .strong written"; fail=1; } ;;
+    *) echo "FAIL $1: no ask: $out"; fail=1 ;; esac
+}
+mkdir -p "$CLAUDE_PLUGIN_DATA"
+nobg "slow: loaded mid-session, no background mode"
+: >"${strong%.strong}.started" && : >"${strong%.strong}.told"
+nobg "slow: broken route, no background mode"
+rm -f "${strong%.strong}.told"
+case "$(bgask)" in *"it runs in background mode"*) echo "ok   slow: route set up, background mode" ;; *) echo "FAIL slow: no background mode with .started"; fail=1 ;; esac
 mode "slow: other group running, no ask"  silent slow  "npx expo run:ios"  "$emu" ""
 [ ! -e "$strong" ] && echo "ok   slow: no strain, no .strong" || { echo "FAIL slow: .strong without strain"; fail=1; }
 mode "slow: strain asks"                  ask    slow  "npx expo run:ios"  ""     1
@@ -471,6 +497,9 @@ case "$out" in *'"systemMessage":"dont-fry-my-pc: Claude Code gave the plugin no
 out="$(thr check)"
 case "$out" in *'low priority is not being applied'*) echo "ok   throttle: no .ok, told" ;; *) echo "FAIL throttle check: $out"; fail=1 ;; esac
 rm -f "$st.told"
+out="$(thr check t4; thr check t4)"
+case "$out" in *'loaded after this session started'*systemMessage*) echo "FAIL throttle mid-session told twice: $out"; fail=1 ;;
+  *'loaded after this session started'*'Start a new session'*) echo "ok   throttle: loaded mid-session, told once" ;; *) echo "FAIL throttle mid-session: $out"; fail=1 ;; esac
 
 # Worker caps (core_budget): N from the core count, the env file line, and the rule line for flag-only tools.
 for c in "1 half 1" "2 half 1" "4 half 2" "8 half 4" "10 half 5" "1 quarter 1" "4 quarter 1" "8 quarter 2" "10 quarter 2" \

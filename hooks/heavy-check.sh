@@ -26,8 +26,9 @@ if why="$(strain)"; then
   reason="$reason machine is under strain ($why). Consider waiting before this $group command."
 fi
 if [ "$mode" = slow ]; then
-  strong="$(state throttle "$input").strong"
-  if [ -n "$reason" ]; then
+  st="$(state throttle "$input")" strong="$st.strong"
+  # Background mode needs the env file route: it works (.ok), or was set up (.started) and not reported broken (.told).
+  if [ -n "$reason" ] && { [ -e "$st.ok" ] || { [ -e "$st.started" ] && [ ! -e "$st.told" ]; }; }; then
     reason="$reason If you allow it, it runs in background mode: much slower, but easier on the machine."
     { mkdir -p "${strong%/*}" && printf '%s' "$cmd" >"$strong"; } 2>/dev/null
   else
